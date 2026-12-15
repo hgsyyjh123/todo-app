@@ -58,9 +58,33 @@ RLS 정책: 로그인한 사용자(`authenticated`)는 `user_id`가 자기 것�
 
 ### Supabase 판
 
+계정 A로 로그인해서 찍었습니다. 화면 오른쪽 위의 이메일은 "계정 A / 계정 B"로 가렸습니다.
+
+| 할 일 추가 | 껐다 켠 뒤에도 남음 |
+|---|---|
+| ![계정 A로 할 일 4개 추가](screenshots/supabase-1-added.png) | ![서버를 껐다 켠 뒤 같은 목록](screenshots/supabase-2-after-restart.png) |
+
+| 완료 표시 | 삭제 |
+|---|---|
+| ![장보기 완료 표시](screenshots/supabase-3-completed.png) | ![도서관 책 반납 삭제 후 목록](screenshots/supabase-4-deleted.png) |
+
+대시보드 Table Editor에 행이 쌓인 화면 (주인 `user_id`가 기록됨, RLS 정책 4개):
+
+![Table Editor의 todos 행](screenshots/supabase-6-table-editor.png)
+
 todos 표의 RLS가 켜져 있고 정책 4개(조회·추가·수정·삭제)가 있는 화면:
 
 ![RLS 정책](screenshots/supabase-5-rls-policies.jpg)
+
+### 계정 시험 (A와 B)
+
+계정 B로 로그인한 화면. 계정 A의 할 일 3개가 보이지 않습니다:
+
+![계정 B 화면에는 할 일이 없음](screenshots/supabase-7-account-b.png)
+
+계정 B로 A의 할 일 3개를 삭제·수정하려고 시도한 뒤의 표. 모두 404로 막혔고, 3개가 그대로 남아 있습니다 (장보기는 여전히 완료 상태):
+
+![B의 삭제 시도 후에도 그대로인 표](screenshots/supabase-8-after-b-delete-attempt.png)
 
 ## 확인 기록
 
@@ -70,11 +94,11 @@ todos 표의 RLS가 켜져 있고 정책 4개(조회·추가·수정·삭제)가
 | 로컬(SQLite): 완료·삭제 | 통과 | 화면에서 체크와 삭제 (캡처 3, 4) |
 | 로컬: 잘못된 입력 거절 | 통과 | 빈 제목·없는 날짜 → 400, 없는 번호 → 404, `DROP TABLE` 제목은 글자로만 저장 |
 | RLS: 켜짐·정책 있음 | 통과 | 대시보드 Policies 화면 (캡처 5), `anon` 조회 권한 없음 |
-| RLS: B 계정에서 A 할 일 안 보임 | 통과 (DB 시험) | SQL Editor에서 임시 사용자 A·B로 시험 후 되돌림: B가 보는 행 1개(자기 것), A 할 일 조회 0행 |
-| RLS: B가 A 할 일 삭제·수정 시도 | 통과 (DB 시험) | 삭제 0행, 수정 0행, A 할 일 그대로 남음. B가 A 이름으로 추가 → 차단(42501) |
+| Supabase: 껐다 켜도 할 일 남음 | 통과 | 계정 A로 4개 추가 → 서버를 끄고 다시 켠 뒤 같은 목록 (Supabase 캡처 1, 2) |
+| Supabase: 완료·삭제 | 통과 | 화면에서 체크와 삭제 (Supabase 캡처 3, 4) |
+| Supabase: Table Editor에 행 쌓임 | 통과 | 대시보드에 3행, `user_id`에 계정 A 기록 (캡처 6) |
+| RLS: B 계정에서 A 할 일 안 보임 | 통과 | 계정 B로 로그인한 화면이 비어 있음 (캡처 7). SQL Editor 시험에서도 B는 자기 행만 봄 |
+| RLS: B가 A 할 일 삭제·수정 시도 | 통과 | 앱을 통해 B로 A의 할 일 3개 삭제·수정 시도 → 모두 404, 표는 그대로 (캡처 8). SQL 시험: 삭제 0행·수정 0행, A 이름으로 추가 → 차단(42501) |
 | 로그인 없이 Supabase 직접 조회 | 통과 | publishable 키만으로 `todos` 조회 → 401 permission denied |
-| Supabase: 앱에서 껐다 켜도 남음, 완료·삭제 | 확인 예정 | 테스트 계정 로그인 후 캡처 추가 예정 |
-| Supabase: Table Editor에 행 쌓임 | 확인 예정 | 위와 같이 캡처 추가 예정 |
-| B 계정 로그인 화면에 A 할 일 없음 | 확인 예정 | 위와 같이 캡처 추가 예정 |
 
 RLS를 직접 다시 시험하려면 [supabase/rls-test.sql](supabase/rls-test.sql)을 SQL Editor에서 실행하면 됩니다.
