@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>할 일</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>할 일</h1>
+
+    <form id="add-form">
+      <label class="sr-only" for="title">할 일</label>
+      <input id="title" name="title" type="text" maxlength="200" placeholder="할 일을 입력하세요" autocomplete="off" required>
+      <label class="sr-only" for="due">마감일</label>
+      <input id="due" name="due" type="date">
+      <button type="submit">추가</button>
+    </form>
+    <p id="error" class="error" role="alert"></p>
+
+    <div class="filters" role="group" aria-label="보기">
+      <button type="button" data-view="all" aria-pressed="true">전체</button>
+      <button type="button" data-view="today" aria-pressed="false">오늘 할 일</button>
+    </div>
+
+    <ul id="list"></ul>
+    <p id="empty" class="empty" hidden></p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
