@@ -6,6 +6,14 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '127.0.0.1'; // 내 컴퓨터에서만 열린다
 
+// DNS 리바인딩 방어: 주소창이 localhost/127.0.0.1 인 요청만 받는다.
+// (다른 웹사이트가 자기 도메인을 127.0.0.1로 바꿔 이 앱에 접근하는 것을 막음)
+const allowedHosts = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
+app.use((req, res, next) => {
+  if (!allowedHosts.has(req.headers.host)) return res.status(403).send('Forbidden');
+  next();
+});
+
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
