@@ -25,7 +25,18 @@ main {
   padding: 0 20px;
 }
 
-h1 { font-size: 28px; margin: 0 0 20px; }
+h1 { font-size: 28px; margin: 0; }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.account { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+.account[hidden] { display: none; }
+.account button { padding: 4px 10px; font-size: 14px; }
+
+.auth-form { display: grid; gap: 6px; max-width: 360px; }
+.auth-form label { font-size: 14px; color: var(--muted); margin-top: 6px; }
+.auth-actions { display: flex; gap: 8px; margin-top: 12px; }
+.auth-actions button[type="submit"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.info { color: var(--accent); }
 
 .sr-only {
   position: absolute; width: 1px; height: 1px; overflow: hidden;

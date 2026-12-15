@@ -8,24 +8,46 @@
 </head>
 <body>
   <main>
-    <h1>할 일</h1>
+    <header class="top">
+      <h1>할 일</h1>
+      <div id="account" class="account" hidden>
+        <span id="who"></span>
+        <button type="button" id="logout">로그아웃</button>
+      </div>
+    </header>
 
-    <form id="add-form">
-      <label class="sr-only" for="title">할 일</label>
-      <input id="title" name="title" type="text" maxlength="200" placeholder="할 일을 입력하세요" autocomplete="off" required>
-      <label class="sr-only" for="due">마감일</label>
-      <input id="due" name="due" type="date">
-      <button type="submit">추가</button>
-    </form>
-    <p id="error" class="error" role="alert"></p>
+    <section id="auth-view" hidden>
+      <form id="auth-form" class="auth-form">
+        <label for="email">이메일</label>
+        <input id="email" type="email" autocomplete="username" required>
+        <label for="password">비밀번호</label>
+        <input id="password" type="password" autocomplete="current-password" minlength="8" required>
+        <div class="auth-actions">
+          <button type="submit" id="login-btn">로그인</button>
+          <button type="button" id="signup-btn" class="secondary">회원가입</button>
+        </div>
+      </form>
+      <p id="auth-msg" class="error" role="alert"></p>
+    </section>
 
-    <div class="filters" role="group" aria-label="보기">
-      <button type="button" data-view="all" aria-pressed="true">전체</button>
-      <button type="button" data-view="today" aria-pressed="false">오늘 할 일</button>
-    </div>
+    <section id="todo-view" hidden>
+      <form id="add-form">
+        <label class="sr-only" for="title">할 일</label>
+        <input id="title" name="title" type="text" maxlength="200" placeholder="할 일을 입력하세요" autocomplete="off" required>
+        <label class="sr-only" for="due">마감일</label>
+        <input id="due" name="due" type="date">
+        <button type="submit">추가</button>
+      </form>
+      <p id="error" class="error" role="alert"></p>
 
-    <ul id="list"></ul>
-    <p id="empty" class="empty" hidden></p>
+      <div class="filters" role="group" aria-label="보기">
+        <button type="button" data-view="all" aria-pressed="true">전체</button>
+        <button type="button" data-view="today" aria-pressed="false">오늘 할 일</button>
+      </div>
+
+      <ul id="list"></ul>
+      <p id="empty" class="empty" hidden></p>
+    </section>
   </main>
   <script src="app.js"></script>
 </body>

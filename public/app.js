@@ -1,4 +1,13 @@
-// 화면은 DB를 직접 건드리지 않고 백엔드 API(/api/todos)에만 요청한다.
+// 화면은 Supabase를 직접 부르지 않고 백엔드 API(/api/...)에만 요청한다.
+// 로그인 토큰은 백엔드가 httpOnly 쿠키로 관리하므로 이 코드에서는 다루지 않는다.
+const authView = document.getElementById('auth-view');
+const todoView = document.getElementById('todo-view');
+const account = document.getElementById('account');
+const who = document.getElementById('who');
+const authForm = document.getElementById('auth-form');
+const emailInput = document.getElementById('email');
+const passwordInput = document.getElementById('password');
+const authMsg = document.getElementById('auth-msg');
 const list = document.getElementById('list');
 const empty = document.getElementById('empty');
 const errorBox = document.getElementById('error');
@@ -15,12 +24,62 @@ async function api(method, url, body) {
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
+  const data = res.status === 204 ? null : await res.json().catch(() => ({}));
   if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || `요청이 실패했습니다 (${res.status})`);
+    const isAuthCall = url.startsWith('/api/auth/');
+    if (res.status === 401 && !isAuthCall) showLogin(data.error);
+    const err = new Error(data.error || `요청이 실패했습니다 (${res.status})`);
+    err.status = res.status;
+    throw err;
   }
-  return res.status === 204 ? null : res.json();
+  return data;
 }
+
+function showLogin(msg) {
+  todoView.hidden = true;
+  account.hidden = true;
+  authView.hidden = false;
+  setAuthMsg(msg || '', false);
+  list.replaceChildren();
+}
+
+function showTodos(email) {
+  authView.hidden = true;
+  todoView.hidden = false;
+  account.hidden = false;
+  who.textContent = email;
+  passwordInput.value = '';
+  load();
+}
+
+function setAuthMsg(msg, isInfo) {
+  authMsg.textContent = msg;
+  authMsg.classList.toggle('info', !!isInfo);
+}
+
+async function submitAuth(kind) {
+  const email = emailInput.value.trim();
+  const password = passwordInput.value;
+  if (!email || !password) return setAuthMsg('이메일과 비밀번호를 입력해 주세요.');
+  if (kind === 'signup' && password.length < 8) return setAuthMsg('비밀번호는 8자 이상으로 해 주세요.');
+  try {
+    const data = await api('POST', `/api/auth/${kind}`, { email, password });
+    if (data.email) showTodos(data.email);
+    else setAuthMsg(data.message, true);
+  } catch (e) {
+    setAuthMsg(e.message);
+  }
+}
+
+authForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  submitAuth('login');
+});
+document.getElementById('signup-btn').addEventListener('click', () => submitAuth('signup'));
+document.getElementById('logout').addEventListener('click', async () => {
+  try { await api('POST', '/api/auth/logout'); } catch { /* 무시 */ }
+  showLogin('로그아웃했습니다.');
+});
 
 function showError(msg) {
   errorBox.textContent = msg || '';
@@ -131,4 +190,12 @@ viewButtons.forEach((btn) => {
   });
 });
 
-load();
+// 처음 열 때: 이미 로그인돼 있으면 목록, 아니면 로그인 화면
+(async () => {
+  try {
+    const me = await api('GET', '/api/auth/me');
+    showTodos(me.email);
+  } catch (e) {
+    showLogin(e.status === 401 ? '' : e.message);
+  }
+})();

@@ -25,6 +25,16 @@
 - DB에 넣는 값은 파라미터화 쿼리로 처리
 - `.env`, `todo.db`(와 보조 파일), `node_modules`는 `.gitignore`에 포함
 
+## 변경 2: 저장소를 Supabase로
+- 로컬 SQLite 대신 Supabase(Postgres)에 저장
+- 화면은 Supabase를 직접 호출하지 않고, 백엔드만 DB에 접근
+- 접속 키는 `.env`로 분리 (키 값은 사용자가 직접 입력)
+- Supabase Auth로 로그인, 할 일마다 소유 사용자(`user_id`) 기록
+- RLS를 켜고, 로그인한 사용자는 자기 할 일만 조회·추가·수정·삭제
+- 백엔드는 로그인한 사용자의 토큰으로 Supabase를 호출. service_role 키로 할 일을 읽고 쓰지 않음
+- 표와 RLS SQL은 사용자가 SQL Editor에서 직접 실행 (`supabase/schema.sql`)
+- 테스트 계정 2개로 서로의 할 일이 안 보이고, B가 A의 할 일을 지울 수 없음을 확인
+
 ## 진행 방식
 1. DB 구조(표·열·관계)를 구조도로 먼저 보여 주고, 확인을 받은 뒤 구현
 2. 각 단계 끝에 확인할 것을 안내하고, 잘 되면 커밋
