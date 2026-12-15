@@ -198,37 +198,93 @@ function dbError(res, error) {
   return res.status(500).json({ error: '저장소 요청이 실패했습니다.' });
 }
 
-const COLUMNS = 'id, title, is_done, due_date, created_at';
+const COLUMNS = 'id, title, is_done, due_date, tag, created_at';
 
-// 목록 보기 (?today=1 이면 오늘 마감인 것만)
+// 할 일이 어느 기획 문서에서 나왔는지 (supabase/002_add_tag.sql 의 check 와 같아야 함)
+const TAGS = ['서버 PRD', '기술 PRD', 'ASSET', 'DB 정의서', '불일치'];
+
+// 태그별 개수 (전체 · 태그마다 · 완료 수)
+async function tagCounts(db) {
+  const { data, error } = await db.from('todos').select('tag, is_done');
+  if (error) return { error };
+  const counts = { all: { total: data.length, done: 0 } };
+  for (const t of TAGS) counts[t] = { total: 0, done: 0 };
+  for (const row of data) {
+    if (row.is_done) counts.all.done += 1;
+    if (row.tag && counts[row.tag]) {
+      counts[row.tag].total += 1;
+      if (row.is_done) counts[row.tag].done += 1;
+    }
+  }
+  return { counts };
+}
+
+// 목록 보기 (?today=1 이면 오늘 마감인 것만, ?tag=서버 PRD 처럼 태그별로)
 app.get('/api/todos', requireAuth, async (req, res) => {
   const t = today();
+  const tag = req.query.tag;
+  if (tag !== undefined && !TAGS.includes(tag)) {
+    return res.status(400).json({ error: '없는 태그입니다.' });
+  }
   let q = req.db.from('todos').select(COLUMNS);
   if (req.query.today === '1') q = q.eq('due_date', t);
-  const { data, error } = await q
-    .order('is_done', { ascending: true })
-    .order('due_date', { ascending: true, nullsFirst: false })
-    .order('id', { ascending: true });
+  if (tag) q = q.eq('tag', tag);
+  const [{ data, error }, counted] = await Promise.all([
+    q.order('is_done', { ascending: true })
+      .order('due_date', { ascending: true, nullsFirst: false })
+      .order('id', { ascending: true }),
+    tagCounts(req.db),
+  ]);
   if (error) return dbError(res, error);
-  res.json({ today: t, items: data });
+  if (counted.error) return dbError(res, counted.error);
+  res.json({ today: t, tags: TAGS, counts: counted.counts, items: data });
 });
 
 // 추가 (user_id 는 DB 기본값 auth.uid() 로 채워지고, RLS가 한 번 더 검사)
 app.post('/api/todos', requireAuth, async (req, res) => {
   const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
   const due = req.body?.due_date || null;
+  const tag = req.body?.tag || null;
   if (!title) return res.status(400).json({ error: '할 일을 입력해 주세요.' });
   if (title.length > 200) return res.status(400).json({ error: '할 일은 200자까지 쓸 수 있습니다.' });
   if (due !== null && !isValidDate(due)) {
     return res.status(400).json({ error: '마감일 형식이 올바르지 않습니다.' });
   }
+  if (tag !== null && !TAGS.includes(tag)) return res.status(400).json({ error: '없는 태그입니다.' });
   const { data, error } = await req.db
     .from('todos')
-    .insert({ title, due_date: due })
+    .insert({ title, due_date: due, tag })
     .select(COLUMNS)
     .single();
   if (error) return dbError(res, error);
   res.status(201).json(data);
+});
+
+// 기획 문서에서 뽑은 요구사항(prd-checklist/items.json)을 로그인한 사용자의 할 일로 넣는다.
+// 이미 같은 제목이 있으면 건너뛰므로 여러 번 눌러도 두 번 들어가지 않는다.
+const PRD_ITEMS_FILE = path.join(__dirname, 'prd-checklist', 'items.json');
+
+app.post('/api/import/prd', requireAuth, async (req, res, next) => {
+  let items;
+  try {
+    items = JSON.parse(require('node:fs').readFileSync(PRD_ITEMS_FILE, 'utf8')).items;
+  } catch (e) {
+    return next(Object.assign(e, { userMessage: '요구사항 목록 파일을 읽지 못했습니다.' }));
+  }
+  const valid = items.filter((i) => TAGS.includes(i.tag) && typeof i.title === 'string'
+    && i.title.trim() && i.title.length <= 200);
+
+  const { data: existing, error: readError } = await req.db
+    .from('todos').select('title').not('tag', 'is', null);
+  if (readError) return dbError(res, readError);
+  const have = new Set(existing.map((r) => r.title));
+  const rows = valid.filter((i) => !have.has(i.title)).map((i) => ({ title: i.title, tag: i.tag }));
+
+  if (rows.length) {
+    const { error } = await req.db.from('todos').insert(rows);
+    if (error) return dbError(res, error);
+  }
+  res.status(201).json({ added: rows.length, skipped: valid.length - rows.length, total: valid.length });
 });
 
 // 완료 표시 / 해제
@@ -262,6 +318,7 @@ app.delete('/api/todos/:id', requireAuth, async (req, res) => {
 // 예상 못 한 오류 (네트워크 등)
 app.use((err, req, res, _next) => {
   console.error(err);
+  if (err.userMessage) return res.status(500).json({ error: err.userMessage });
   res.status(502).json({ error: NETWORK_MSG });
 });
 

@@ -9,12 +9,16 @@ const emailInput = document.getElementById('email');
 const passwordInput = document.getElementById('password');
 const authMsg = document.getElementById('auth-msg');
 const list = document.getElementById('list');
+const tagFilters = document.getElementById('tag-filters');
+const importButton = document.getElementById('import-prd');
+const importMsg = document.getElementById('import-msg');
+let tagView = null; // null 이면 모든 태그
 const empty = document.getElementById('empty');
 const errorBox = document.getElementById('error');
 const form = document.getElementById('add-form');
 const titleInput = document.getElementById('title');
 const dueInput = document.getElementById('due');
-const viewButtons = document.querySelectorAll('.filters button');
+const viewButtons = document.querySelectorAll('.filters button[data-view]');
 
 let view = 'all';
 
@@ -41,6 +45,9 @@ function showLogin(msg) {
   authView.hidden = false;
   setAuthMsg(msg || '', false);
   list.replaceChildren();
+  tagFilters.replaceChildren();
+  importMsg.textContent = '';
+  tagView = null;
 }
 
 function showTodos(email) {
@@ -108,6 +115,12 @@ function render(items, today) {
 
     const body = document.createElement('div');
     body.className = 'body';
+    if (t.tag) {
+      const tagEl = document.createElement('span');
+      tagEl.className = t.tag === '불일치' ? 'tag mismatch' : 'tag';
+      tagEl.textContent = t.tag;
+      body.append(tagEl);
+    }
     const title = document.createElement('div');
     title.className = 'title';
     title.textContent = t.title;
@@ -132,17 +145,66 @@ function render(items, today) {
     list.append(li);
   }
   empty.hidden = items.length > 0;
-  empty.textContent = view === 'today' ? '오늘 마감인 할 일이 없습니다.' : '할 일이 없습니다. 위에서 추가해 보세요.';
+  if (tagView) empty.textContent = `「${tagView}」 태그가 붙은 할 일이 없습니다.`;
+  else if (view === 'today') empty.textContent = '오늘 마감인 할 일이 없습니다.';
+  else empty.textContent = '할 일이 없습니다. 위에서 추가해 보세요.';
+}
+
+// 태그별 보기 버튼: 「모든 태그」 + 태그마다 (완료/전체)
+function renderTagFilters(tags, counts) {
+  const make = (label, value, c, extraClass) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    if (extraClass) b.className = extraClass;
+    b.setAttribute('aria-pressed', String(tagView === value));
+    b.append(label);
+    if (c) {
+      const n = document.createElement('span');
+      n.className = 'count';
+      n.textContent = `${c.done}/${c.total}`;
+      b.append(n);
+      b.setAttribute('aria-label', `${label} 태그, ${c.total}개 중 ${c.done}개 완료`);
+    }
+    b.addEventListener('click', () => { tagView = value; load(); });
+    return b;
+  };
+  const buttons = [make('모든 태그', null)];
+  for (const t of tags) {
+    if (!counts[t] || counts[t].total === 0) continue; // 비어 있는 태그는 숨김
+    buttons.push(make(t, t, counts[t], t === '불일치' ? 'mismatch' : ''));
+  }
+  tagFilters.replaceChildren(...(buttons.length > 1 ? buttons : []));
 }
 
 async function load() {
+  const params = new URLSearchParams();
+  if (view === 'today') params.set('today', '1');
+  if (tagView) params.set('tag', tagView);
   try {
-    const { today, items } = await api('GET', view === 'today' ? '/api/todos?today=1' : '/api/todos');
+    const { today, tags, counts, items } = await api('GET', `/api/todos${params.size ? `?${params}` : ''}`);
+    renderTagFilters(tags, counts);
     render(items, today);
   } catch (e) {
     showError(e.message);
   }
 }
+
+importButton.addEventListener('click', async () => {
+  importButton.disabled = true;
+  importMsg.textContent = '가져오는 중…';
+  try {
+    const r = await api('POST', '/api/import/prd');
+    importMsg.textContent = r.added
+      ? `기획 문서 요구사항 ${r.added}개를 넣었습니다.${r.skipped ? ` (이미 있는 ${r.skipped}개는 건너뜀)` : ''}`
+      : `이미 모두 들어 있습니다. (${r.total}개)`;
+    load();
+  } catch (e) {
+    importMsg.textContent = '';
+    showError(e.message);
+  } finally {
+    importButton.disabled = false;
+  }
+});
 
 async function toggle(id, done) {
   try {

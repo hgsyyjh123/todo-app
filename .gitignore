@@ -9,3 +9,6 @@ todo.db-shm
 
 # 의존성
 node_modules/
+
+# 게임 기획 원본 문서 (올리지 않음)
+prd-source/

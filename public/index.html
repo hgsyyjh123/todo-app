@@ -43,7 +43,11 @@
       <div class="filters" role="group" aria-label="보기">
         <button type="button" data-view="all" aria-pressed="true">전체</button>
         <button type="button" data-view="today" aria-pressed="false">오늘 할 일</button>
+        <button type="button" id="import-prd" class="import">PRD 항목 가져오기</button>
       </div>
+
+      <div id="tag-filters" class="tag-filters" role="group" aria-label="태그별 보기"></div>
+      <p id="import-msg" class="info" role="status"></p>
 
       <ul id="list"></ul>
       <p id="empty" class="empty" hidden></p>

@@ -65,8 +65,29 @@ button { cursor: pointer; }
 
 .error { color: var(--danger); min-height: 1.5em; margin: 6px 0 10px; font-size: 14px; }
 
-.filters { display: flex; gap: 6px; margin-bottom: 12px; }
+.filters { display: flex; gap: 6px; margin-bottom: 10px; }
 .filters button[aria-pressed="true"] { background: var(--text); color: #fff; border-color: var(--text); }
+.filters .import { margin-left: auto; color: var(--accent); border-color: var(--accent); }
+
+.tag-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.tag-filters button { font-size: 13px; padding: 4px 10px; border-radius: 999px; }
+.tag-filters button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.tag-filters button.mismatch { border-color: #e7b9b5; color: var(--danger); }
+.tag-filters button.mismatch[aria-pressed="true"] { background: var(--danger); color: #fff; border-color: var(--danger); }
+.tag-filters .count { opacity: 0.75; margin-left: 4px; }
+#import-msg { font-size: 14px; min-height: 1.4em; margin: 4px 0 8px; }
+
+.tag {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1.6;
+  padding: 0 8px;
+  margin-bottom: 3px;
+  border-radius: 999px;
+  background: #e6efeb;
+  color: var(--accent);
+}
+.tag.mismatch { background: #f8e3e1; color: var(--danger); }
 
 #list { list-style: none; margin: 0; padding: 0; }
 

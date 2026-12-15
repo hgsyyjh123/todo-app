@@ -35,12 +35,13 @@ npm start
 Supabase 준비:
 1. 대시보드 위쪽 **Connect** 버튼에서 Project URL과 publishable 키를 복사해 `.env`의 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`에 넣습니다.
 2. **SQL Editor**에서 [supabase/schema.sql](supabase/schema.sql)을 실행합니다. `todos` 표, RLS, 정책 4개가 만들어집니다.
+   - 태그 기능 전에 schema.sql 을 실행한 프로젝트라면 [supabase/002_add_tag.sql](supabase/002_add_tag.sql)을 한 번 더 실행합니다.
 
 로컬 판을 돌려 보려면 `git checkout 2cc06b5` 후 `npm install`, `npm start` 하면 됩니다. 이 경우 `.env` 없이도 돌아갑니다.
 
 ## DB 구조 (Supabase 판)
 
-`todos` 표 하나: `id`, `user_id`(로그인 사용자, 기본값 `auth.uid()`), `title`, `is_done`, `due_date`, `created_at`
+`todos` 표 하나: `id`, `user_id`(로그인 사용자, 기본값 `auth.uid()`), `title`, `is_done`, `due_date`, `tag`(서버 PRD · 기술 PRD · ASSET · DB 정의서 · 불일치 중 하나, 비워도 됨), `created_at`
 
 RLS 정책: 로그인한 사용자(`authenticated`)는 `user_id`가 자기 것인 행만 조회·추가·수정·삭제할 수 있습니다. 로그인하지 않은 접근(`anon`)은 표 권한 자체가 없습니다.
 
@@ -102,3 +103,62 @@ todos 표의 RLS가 켜져 있고 정책 4개(조회·추가·수정·삭제)가
 | 로그인 없이 Supabase 직접 조회 | 통과 | publishable 키만으로 `todos` 조회 → 401 permission denied |
 
 RLS를 직접 다시 시험하려면 [supabase/rls-test.sql](supabase/rls-test.sql)을 SQL Editor에서 실행하면 됩니다.
+
+## 내 PRD를 Todo 앱으로 검증한 기록
+
+게임 「Squad Operation - 하얀감염」의 기획 문서 4편에서 확인해야 할 요구사항을 한 줄씩 뽑아, 이 앱의 할 일로 넣었습니다. 할 일마다 어느 문서에서 나왔는지 태그를 붙이고, 태그별로 모아 볼 수 있게 했습니다.
+
+- 기획 문서 원본(`prd-source/`)은 `.gitignore`에 있어 올리지 않았습니다. 뽑은 목록과 결과만 올립니다.
+- 뽑은 방법: Claude가 문서를 읽고 한 줄씩 옮겨 적었습니다. 프로그램이 PDF를 자동으로 읽은 것이 아닙니다.
+- 목록: [prd-checklist/하얀감염_요구사항_목록.md](prd-checklist/하얀감염_요구사항_목록.md) → `node prd-checklist/build-items.js` 로 [items.json](prd-checklist/items.json)을 만들고, 앱의 **PRD 항목 가져오기** 버튼이 이 파일을 로그인한 계정의 할 일로 넣습니다. 이미 같은 제목이 있으면 건너뛰어 두 번 눌러도 중복되지 않습니다.
+- 각 문서의 「미결 사항」(작가님이 정하실 것) 24개는 요구사항이 아니라서 넣지 않았습니다.
+
+### 뽑은 항목 수: 62개
+
+| 태그 | 개수 | 뽑은 곳 |
+|---|---|---|
+| 서버 PRD | 14 | 서버 PRD v0.2 3절 SV-01 ~ SV-14 |
+| 기술 PRD | 16 | 기술 PRD v0.2 2절 TC-01 ~ TC-16 |
+| ASSET | 8 | ASSET 초안 v0.1 1절 AS-01 ~ AS-08 |
+| DB 정의서 | 12 | 데이터 표(DB) 정의서 v0.1. 번호 붙은 요구사항이 없어 표마다 「정의대로 만들었는지」 한 줄씩 |
+| 불일치 | 12 | 문서끼리 서로 맞지 않는 곳 |
+| **합계** | **62** | |
+
+### 불일치 항목 (12)
+
+| 번호 | 걸린 문서 | 맞지 않는 곳 |
+|---|---|---|
+| MM-01 | 서버 PRD ↔ DB 정의서 | 서버가 보관할 계정 번호·온라인 캐릭터와 가방·판 결과(SV-05·06·11)를 담을 표가 DB 정의서에 없음 |
+| MM-02 | 서버 PRD ↔ 기술 PRD | 자료 지문이 SV-08에서는 P0, 같은 기능인 TC-08에서는 P1 |
+| MM-03 | 서버 PRD ↔ 기술 PRD | 조작 한 통로 TC-11은 P1·「확인 못 함」인데 서버 판정 SV-01·SV-09(P0)가 여기에 기댐 |
+| MM-04 | 기술 PRD ↔ DB 정의서 | TC-07은 DB 표를 9개라고 적었지만 DB 정의서는 글 표까지 10개 |
+| MM-05 | 기술 PRD ↔ DB 정의서 | 지금 자료 파일은 RON·JSON5 12개, DB 정의서는 CSV 표 10개. 서로 대조되지 않음 |
+| MM-06 | ASSET ↔ DB 정의서 | 게임 안 글은 영어 기본 + 한국어인데 DB 글 표에는 한국어 칸만 있음 |
+| MM-07 | ASSET ↔ DB 정의서 | 캐릭터 그림이 ASSET은 3종(도트·큰 초상화·작은 얼굴), DB 캐릭터 명부는 2칸 |
+| MM-08 | ASSET ↔ DB 정의서 | 파일 이름 끝에 낱장 크기를 적는 ASSET 규칙과 DB 예시 파일 이름이 다름 |
+| MM-09 | ASSET ↔ DB 정의서 | 세력 수: DB는 여섯, ASSET은 세력 조끼 4장·세력 초상화 3장 |
+| MM-10 | ASSET ↔ DB 정의서 | 아이템 표가 가리키는 「그림 번호」 표가 없고, ASSET 자리 표와 잇는 방법이 없음 |
+| MM-11 | ASSET ↔ DB 정의서 | 첫 캐릭터 수: DB는 6명 제안, ASSET은 정해지지 않은 수로 적음 |
+| MM-12 | 기술 PRD ↔ PRD 초안 | 자료 값이 틀렸을 때 시작할지를 두 문서가 다르게 적음 (기술 PRD가 스스로 밝힘. PRD 초안 원문은 폴더에 없어 보지 못함) |
+
+### 화면
+
+모든 태그 보기. 위쪽 단추로 태그별로 모아 보고, 단추마다 「완료/전체」 수가 나옵니다:
+
+![PRD 항목을 넣은 뒤 모든 태그 보기](screenshots/prd-1-all-tags.png)
+
+「불일치」 태그만 모아 본 화면:
+
+![불일치 태그만 보기](screenshots/prd-2-mismatch.png)
+
+### 확인한 것
+
+| 항목 | 결과 |
+|---|---|
+| 가져오기 버튼으로 62개가 들어감 | 통과. 「기획 문서 요구사항 62개를 넣었습니다」 |
+| 태그별 개수 | 통과. 서버 PRD 14 · 기술 PRD 16 · ASSET 8 · DB 정의서 12 · 불일치 12 |
+| 두 번 눌러도 중복되지 않음 | 통과. 「이미 모두 들어 있습니다 (62개)」 |
+| 태그별 보기 | 통과. 「불일치」를 누르면 MM-01 ~ MM-12만 보임 |
+| 다른 계정에서 보이지 않음 | 이번에 따로 시험하지 않음. 태그가 붙어도 같은 `todos` 표의 행이라, 위 계정 시험에서 확인한 RLS 규칙이 그대로 적용됨 |
+
+62개는 아직 하나도 완료 표시하지 않았습니다. 확인한 항목을 하나씩 체크하면 태그 단추의 「완료/전체」 수로 진행 상황을 볼 수 있습니다.

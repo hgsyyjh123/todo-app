@@ -9,10 +9,12 @@ create table if not exists public.todos (
   title      text        not null check (char_length(title) between 1 and 200),
   is_done    boolean     not null default false,
   due_date   date,
+  tag        text        check (tag in ('서버 PRD', '기술 PRD', 'ASSET', 'DB 정의서', '불일치')),
   created_at timestamptz not null default now()
 );
 
 create index if not exists todos_user_id_idx on public.todos (user_id);
+create index if not exists todos_user_tag_idx on public.todos (user_id, tag);
 
 -- 2) RLS 켜기: 정책에 맞지 않는 행은 보이지도, 바뀌지도 않는다
 alter table public.todos enable row level security;
