@@ -1,0 +1,11 @@
+# 비밀값
+.env
+
+# SQLite DB와 보조 파일
+todo.db
+todo.db-journal
+todo.db-wal
+todo.db-shm
+
+# 의존성
+node_modules/
