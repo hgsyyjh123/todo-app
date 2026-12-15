@@ -7,7 +7,7 @@
 
 | 판 | 저장 위치 | 커밋 |
 |---|---|---|
-| 로컬 판 | 내 컴퓨터의 SQLite 파일 `todo.db` | `52434e8` |
+| 로컬 판 | 내 컴퓨터의 SQLite 파일 `todo.db` | `2cc06b5` |
 | Supabase 판 (현재) | Supabase(Postgres), 로그인 사용자별 저장 | 최신 |
 
 요구사항은 [PRD.md](PRD.md)에 있습니다.
@@ -36,7 +36,7 @@ Supabase 준비:
 1. 대시보드 위쪽 **Connect** 버튼에서 Project URL과 publishable 키를 복사해 `.env`의 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`에 넣습니다.
 2. **SQL Editor**에서 [supabase/schema.sql](supabase/schema.sql)을 실행합니다. `todos` 표, RLS, 정책 4개가 만들어집니다.
 
-로컬 판을 돌려 보려면 `git checkout 52434e8` 후 `npm install`, `npm start` 하면 됩니다. 이 경우 `.env` 없이도 돌아갑니다.
+로컬 판을 돌려 보려면 `git checkout 2cc06b5` 후 `npm install`, `npm start` 하면 됩니다. 이 경우 `.env` 없이도 돌아갑니다.
 
 ## DB 구조 (Supabase 판)
 
