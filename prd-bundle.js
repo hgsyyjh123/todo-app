@@ -1,14 +1,14 @@
 // PRD 묶음(zip) 풀기: md 문서 하나 + 검토용 그림들.
 // 받는 것을 좁게 정해 위험한 파일이 들어오지 않게 한다.
-//   - zip 파일 10MB, 풀어낸 전체 30MB, 그림 한 장 5MB, 그림 50장까지
+//   - zip 파일 30MB, 풀어낸 전체 40MB, 그림 한 장 10MB, 그림 50장까지
 //   - 그림은 png · jpg · gif · webp 만. 확장자와 파일 첫 바이트가 모두 맞아야 한다
 //   - 경로에 .. 나 \ 가 있거나 /로 시작하면 받지 않는다
 //   - md 는 하나만 (__MACOSX 같은 숨은 파일은 무시)
 const { unzipSync, strFromU8 } = require('fflate');
 
-const MAX_ZIP = 10 * 1024 * 1024;
-const MAX_TOTAL = 30 * 1024 * 1024;
-const MAX_IMAGE = 5 * 1024 * 1024;
+const MAX_ZIP = 30 * 1024 * 1024;
+const MAX_TOTAL = 40 * 1024 * 1024;
+const MAX_IMAGE = 10 * 1024 * 1024;
 const MAX_IMAGES = 50;
 const MAX_MD = 300 * 1024;
 
@@ -51,7 +51,7 @@ function cleanPath(name) {
 // zip 바이트 → { mdName, mdText, images: [{ path, mime, data }], skipped: [{ name, reason }] }
 function readBundle(buf) {
   if (!buf || buf.length === 0) throw new BundleError('파일이 비어 있습니다.');
-  if (buf.length > MAX_ZIP) throw new BundleError('zip 파일은 10MB까지 올릴 수 있습니다.');
+  if (buf.length > MAX_ZIP) throw new BundleError('zip 파일은 30MB까지 올릴 수 있습니다.');
   const skipped = [];
   let total = 0;
   let count = 0;
@@ -68,12 +68,12 @@ function readBundle(buf) {
         // 압축하지 않은 칸은 적힌 두 크기가 같아야 한다 (작게 적고 큰 덩어리를 복사하게 하는 속임수 막기)
         if (f.compression === 0 && f.size !== f.originalSize) throw new BundleError('zip 안의 파일 크기 정보가 맞지 않습니다.');
         const limit = isMd ? MAX_MD : MAX_IMAGE;
-        if (f.originalSize > limit || f.size > limit) { skipped.push({ name: f.name, reason: `${isMd ? '300KB' : '5MB'}를 넘음` }); return false; }
+        if (f.originalSize > limit || f.size > limit) { skipped.push({ name: f.name, reason: `${isMd ? '300KB' : '10MB'}를 넘음` }); return false; }
         if (isMd && ++mdCount > 1) throw new BundleError('zip 안에 md 문서가 둘 이상 있습니다. 문서는 하나만 넣어 주세요.');
         if (!isMd && ++count > MAX_IMAGES) { skipped.push({ name: f.name, reason: `그림은 ${MAX_IMAGES}장까지` }); return false; }
         // 풀어서 만들어질 크기와 복사할 크기 중 큰 쪽을 모두 더해 상한을 넘으면 멈춘다
         total += Math.max(f.originalSize, f.size);
-        if (total > MAX_TOTAL) throw new BundleError('zip 을 푼 크기가 30MB를 넘습니다.');
+        if (total > MAX_TOTAL) throw new BundleError('zip 을 푼 크기가 40MB를 넘습니다.');
         return true;
       },
     });
@@ -87,7 +87,7 @@ function readBundle(buf) {
   let real = 0;
   for (const [name, data] of Object.entries(files)) {
     real += data.length;
-    if (real > MAX_TOTAL) throw new BundleError('zip 을 푼 크기가 30MB를 넘습니다.');
+    if (real > MAX_TOTAL) throw new BundleError('zip 을 푼 크기가 40MB를 넘습니다.');
     const path = cleanPath(name);
     if (!path) { skipped.push({ name, reason: '경로가 올바르지 않음' }); continue; }
     const e = ext(path);
@@ -96,7 +96,7 @@ function readBundle(buf) {
       mds.push({ path, data });
       continue;
     }
-    if (data.length > MAX_IMAGE) { skipped.push({ name, reason: '5MB를 넘음' }); continue; }
+    if (data.length > MAX_IMAGE) { skipped.push({ name, reason: '10MB를 넘음' }); continue; }
     const type = IMAGE_TYPES[e];
     if (!type.magic(data)) { skipped.push({ name, reason: '확장자와 내용이 맞지 않는 그림' }); continue; }
     images.push({ path, mime: type.mime, data: Buffer.from(data) });

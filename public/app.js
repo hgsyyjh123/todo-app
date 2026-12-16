@@ -384,9 +384,9 @@ uploadFile.addEventListener('change', async () => {
   showError('');
   showInfo('');
   const isZip = /\.zip$/i.test(file.name);
-  if (file.size > (isZip ? 10 * 1024 * 1024 : 300 * 1024)) {
+  if (file.size > (isZip ? 30 * 1024 * 1024 : 300 * 1024)) {
     closePreview();
-    return showError(isZip ? 'zip 은 10MB까지 올릴 수 있습니다.' : '문서가 너무 큽니다. 300KB 아래로 나눠 올려 주세요.');
+    return showError(isZip ? 'zip 은 30MB까지 올릴 수 있습니다.' : '문서가 너무 큽니다. 300KB 아래로 나눠 올려 주세요.');
   }
   upload = isZip ? { file_name: file.name, zip: file } : { file_name: file.name, text: await file.text() };
   try {

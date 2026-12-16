@@ -575,7 +575,7 @@ app.post('/api/prd/import', requireAuth, zipBody, async (req, res) => {
 
 // 예상 못 한 오류 (네트워크 등)
 app.use((err, req, res, _next) => {
-  if (err.type === 'entity.too.large') return res.status(413).json({ error: '파일이 너무 큽니다. md 는 300KB, zip 은 10MB까지 올릴 수 있습니다.' });
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: '파일이 너무 큽니다. md 는 300KB, zip 은 30MB까지 올릴 수 있습니다.' });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: '요청 형식이 올바르지 않습니다.' });
   console.error(err);
   if (err.userMessage) return res.status(500).json({ error: err.userMessage });

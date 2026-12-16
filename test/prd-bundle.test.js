@@ -41,10 +41,10 @@ test('위험한 경로는 받지 않는다', () => {
 });
 
 test('풀면 너무 큰 그림은 풀기 전에 거른다', () => {
-  const big = new Uint8Array(6 * 1024 * 1024); big.set(PNG);
+  const big = new Uint8Array(11 * 1024 * 1024); big.set(PNG);
   const r = readBundle(zip({ 'a.md': strToU8('#'), 'big.png': big }));
   assert.equal(r.images.length, 0);
-  assert.match(r.skipped[0].reason, /5MB/);
+  assert.match(r.skipped[0].reason, /10MB/);
 });
 
 test('압축 안 한 칸의 크기를 속이면 받지 않는다', () => {

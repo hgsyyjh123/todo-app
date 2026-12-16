@@ -6,9 +6,9 @@ do $$ begin
   alter table public.prd_docs add constraint prd_docs_source_len check (char_length(source_md) <= 400000);
 exception when duplicate_object then null; end $$;
 
--- 2) 그림 보관함: 공개하지 않음. 그림 한 장 5MB, 그림 종류만.
+-- 2) 그림 보관함: 공개하지 않음. 그림 한 장 10MB, 그림 종류만.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('prd-files', 'prd-files', false, 5242880,
+values ('prd-files', 'prd-files', false, 10485760,
         array['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 on conflict (id) do update
   set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
