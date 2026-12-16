@@ -11,12 +11,33 @@ if (configError) {
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = '127.0.0.1'; // 내 컴퓨터에서만 열린다
 
-// DNS 리바인딩 방어: 주소창이 localhost/127.0.0.1 인 요청만 받는다.
-// (다른 웹사이트가 자기 도메인을 127.0.0.1로 바꿔 이 앱에 접근하는 것을 막음)
+// 배포할 때만 PUBLIC_ORIGIN 을 넣는다 (예: https://todo.nators.app).
+// 비어 있으면 예전처럼 내 컴퓨터(127.0.0.1)에서만 열린다.
+let publicUrl = null;
+if (process.env.PUBLIC_ORIGIN) {
+  try {
+    publicUrl = new URL(process.env.PUBLIC_ORIGIN);
+  } catch {
+    console.error('설정 오류: PUBLIC_ORIGIN 은 https://todo.nators.app 같은 주소여야 합니다.');
+    process.exit(1);
+  }
+}
+const HOST = publicUrl ? '0.0.0.0' : '127.0.0.1';
+const IS_HTTPS = publicUrl?.protocol === 'https:';
+if (publicUrl) app.set('trust proxy', 1); // 호스팅의 앞단(로드밸런서) 뒤에서 돈다
+
+// 호스팅이 「살아 있나」 확인하는 주소. 주소 검사보다 앞에 둔다.
+app.get('/healthz', (req, res) => res.type('text').send('ok'));
+
+// DNS 리바인딩 방어: 정해진 주소로 들어온 요청만 받는다.
+// (다른 웹사이트가 자기 도메인을 이 앱의 IP로 바꿔 접근하는 것을 막음)
 const allowedHosts = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 const allowedOrigins = new Set([...allowedHosts].map((h) => `http://${h}`));
+if (publicUrl) {
+  allowedHosts.add(publicUrl.host);
+  allowedOrigins.add(publicUrl.origin);
+}
 app.use((req, res, next) => {
   if (!allowedHosts.has(req.headers.host)) return res.status(403).send('Forbidden');
   // 다른 사이트에서 보낸 쓰기 요청 차단 (CSRF 방어, 쿠키의 SameSite=Strict 와 함께)
@@ -33,7 +54,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 // ── 로그인 세션 쿠키 ────────────────────────────────────────────
 // 토큰은 화면 JS가 읽을 수 없는 httpOnly 쿠키에만 둔다.
-const COOKIE = { httpOnly: true, sameSite: 'strict', secure: false, path: '/' };
+// https 로 배포하면 secure 를 켜서 쿠키가 암호화된 연결로만 오가게 한다.
+const COOKIE = { httpOnly: true, sameSite: 'strict', secure: IS_HTTPS, path: '/' };
 const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
 
 function setSessionCookies(res, session) {
@@ -323,5 +345,5 @@ app.use((err, req, res, _next) => {
 });
 
 app.listen(PORT, HOST, () => {
-  console.log(`Todo 앱이 켜졌습니다: http://localhost:${PORT}`);
+  console.log(`Todo 앱이 켜졌습니다: ${publicUrl ? publicUrl.origin : `http://localhost:${PORT}`}`);
 });

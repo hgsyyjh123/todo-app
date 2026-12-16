@@ -1,0 +1,8 @@
+.env
+node_modules
+todo.db*
+prd-source
+screenshots
+Review_fig
+*.md
+.git
