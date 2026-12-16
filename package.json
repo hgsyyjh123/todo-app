@@ -5,7 +5,8 @@
   "description": "내 컴퓨터에서 도는 Todo 앱 (Node + SQLite)",
   "main": "server.js",
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.js"
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test test/*.test.js"
   },
   "engines": {
     "node": ">=22.13"

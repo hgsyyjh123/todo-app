@@ -3,9 +3,8 @@ FROM node:22-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js supabase-client.js ./
+COPY server.js supabase-client.js prd-parser.js ./
 COPY public ./public
-COPY prd-checklist/items.json ./prd-checklist/items.json
 ENV NODE_ENV=production PORT=3000
 EXPOSE 3000
 USER node

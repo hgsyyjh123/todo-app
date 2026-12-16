@@ -1,5 +1,6 @@
 -- Todo 앱: 표와 RLS 정책
 -- Supabase 대시보드 > SQL Editor 에 붙여 넣고 Run 하세요. (한 번만 실행)
+-- 그다음 003_prd_docs.sql 도 실행하세요 (문서 폴더 · 검토/미결 · 주석).
 
 -- 1) 표
 create table if not exists public.todos (
