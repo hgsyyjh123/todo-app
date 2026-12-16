@@ -53,4 +53,4 @@ function isExpiringSoon(accessToken) {
   return payload.exp * 1000 - Date.now() < 60_000;
 }
 
-module.exports = { checkConfig, authClient, userClient, isExpiringSoon };
+module.exports = { checkConfig, authClient, userClient, isExpiringSoon, decodeJwtPayload };

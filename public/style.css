@@ -179,3 +179,31 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
   #add-form { flex-wrap: wrap; }
   #add-form input[type="text"] { flex-basis: 100%; }
 }
+
+/* 원본 문서 보기 */
+.upload-hint { margin: -4px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
+.doc-tabs { display: flex; gap: 0; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+.doc-tabs[hidden] { display: none; }
+.doc-tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 14px; color: var(--muted); }
+.doc-tabs button[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.source-view[hidden], #items-view[hidden] { display: none; }
+.md { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 22px 20px; line-height: 1.65; overflow-wrap: anywhere; }
+.md h2 { font-size: 22px; margin: 18px 0 8px; }
+.md h3 { font-size: 18px; margin: 22px 0 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.md h4, .md h5, .md h6 { font-size: 16px; margin: 16px 0 6px; }
+.md p { margin: 8px 0; }
+.md code { font-size: 0.9em; background: #f0eee7; padding: 1px 4px; border-radius: 4px; }
+.md pre { background: #f0eee7; padding: 10px 12px; border-radius: 8px; overflow-x: auto; }
+.md pre code { background: none; padding: 0; }
+.md blockquote { margin: 8px 0; padding: 2px 12px; border-left: 3px solid var(--line); color: var(--muted); }
+.md ul, .md ol { padding-left: 1.4em; margin: 6px 0; }
+.md li.md-task { list-style: none; margin-left: -1.2em; }
+.md-table { overflow-x: auto; margin: 10px 0; }
+.md table { border-collapse: collapse; font-size: 14px; min-width: 100%; }
+.md th, .md td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; vertical-align: top; }
+.md th { background: #f3f1ea; white-space: nowrap; }
+.md-img img { display: block; max-width: 100%; height: auto; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; }
+.md-missing { display: inline-block; font-size: 13px; color: var(--warn); background: #fbf3e2; padding: 1px 6px; border-radius: 4px; }
+.md a { color: var(--accent); }
+.bundle { font-size: 14px; margin-bottom: 6px; }
+.bundle p { margin: 0 0 6px; }

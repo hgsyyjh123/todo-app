@@ -32,6 +32,10 @@ let view = 'all'; // all | review | pending | today
 let folder = 'all'; // all | none | 문서 번호
 let docs = []; // [{ id, title, counts }]
 let openNote = null; // 주석 칸이 열린 항목 번호
+let docTab = 'items'; // 문서 폴더에서: items(항목) | source(원본 문서)
+const docTabs = $('doc-tabs');
+const sourceView = $('source-view');
+const itemsView = $('items-view');
 
 function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
@@ -44,11 +48,12 @@ function el(tag, attrs = {}, ...children) {
   return e;
 }
 
-async function api(method, url, body) {
+async function api(method, url, body, extraHeaders) {
+  const isFile = body instanceof Blob; // zip 은 바이트 그대로 보낸다
   const res = await fetch(url, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    headers: body ? { 'Content-Type': isFile ? 'application/zip' : 'application/json', ...extraHeaders } : undefined,
+    body: body ? (isFile ? body : JSON.stringify(body)) : undefined,
   });
   const data = res.status === 204 ? null : await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -139,6 +144,7 @@ function renderFolders(data) {
 
 function selectFolder(value) {
   folder = value;
+  docTab = 'items';
   openNote = null;
   showInfo('');
   load();
@@ -155,6 +161,34 @@ function renderFolderHead() {
   folderActions.hidden = !doc;
   if (doc) exportLink.href = `/api/docs/${doc.id}/export`;
   titleInput.placeholder = doc ? `「${doc.title}」에 검토할 것 더하기` : '할 일을 입력하세요';
+  if (!doc) docTab = 'items';
+  docTabs.hidden = !doc;
+  docTabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === docTab)));
+  itemsView.hidden = docTab !== 'items';
+  sourceView.hidden = docTab !== 'source';
+}
+
+docTabs.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+  docTab = b.dataset.tab;
+  renderFolderHead();
+  if (docTab === 'source') loadSource();
+}));
+
+// 원본 문서 보기: 올린 md 를 표 · 그림 그대로 그린다 (md-view.js)
+async function loadSource() {
+  const doc = currentDoc();
+  if (!doc) return;
+  sourceView.replaceChildren(el('p', { class: 'muted' }, '불러오는 중…'));
+  try {
+    const r = await api('GET', `/api/docs/${doc.id}/source`);
+    if (folder !== doc.id || docTab !== 'source') return;
+    sourceView.replaceChildren(r.md
+      ? window.renderMarkdown(r.md, { docId: doc.id })
+      : el('p', { class: 'empty' }, '이 폴더에는 원본 문서가 없습니다. 원본 보기 기능 전에 넣은 폴더라면, 같은 문서를 다시 올리면 원본이 생깁니다. (앱의 체크·주석은 그대로)'));
+  } catch (e) {
+    sourceView.replaceChildren();
+    showError(e.message);
+  }
 }
 
 $('delete-doc').addEventListener('click', async () => {
@@ -327,7 +361,13 @@ viewButtons.forEach((btn) => {
 });
 
 // ── PRD 문서 올리기: 고르기 → 미리보기(규칙대로 뽑은 결과) → 넣기 ──────────
-let upload = null; // { file_name, text }
+let upload = null; // md: { file_name, text } · zip: { file_name, zip: File }
+
+function sendUpload(url) {
+  return upload.zip
+    ? api('POST', url, upload.zip, { 'X-File-Name': encodeURIComponent(upload.file_name) })
+    : api('POST', url, { file_name: upload.file_name, text: upload.text });
+}
 
 function closePreview() {
   preview.hidden = true;
@@ -343,13 +383,14 @@ uploadFile.addEventListener('change', async () => {
   if (!file) return;
   showError('');
   showInfo('');
-  if (file.size > 300 * 1024) {
+  const isZip = /\.zip$/i.test(file.name);
+  if (file.size > (isZip ? 10 * 1024 * 1024 : 300 * 1024)) {
     closePreview();
-    return showError('문서가 너무 큽니다. 300KB 아래로 나눠 올려 주세요.');
+    return showError(isZip ? 'zip 은 10MB까지 올릴 수 있습니다.' : '문서가 너무 큽니다. 300KB 아래로 나눠 올려 주세요.');
   }
-  upload = { file_name: file.name, text: await file.text() };
+  upload = isZip ? { file_name: file.name, zip: file } : { file_name: file.name, text: await file.text() };
   try {
-    showPreview(await api('POST', '/api/prd/preview', upload));
+    showPreview(await sendUpload('/api/prd/preview'));
   } catch (e) {
     closePreview();
     showError(e.message);
@@ -368,7 +409,7 @@ function showPreview(r) {
     ? `같은 이름의 폴더가 있어 합칩니다: 새 항목 ${r.merge.new}개를 더하고, 이미 있는 ${r.merge.existing}개는 앱의 체크·주석을 지키며 비어 있는 것만 채웁니다.`
     : `새 폴더 「${r.title}」를 만듭니다.`;
 
-  preview.replaceChildren(
+  preview.replaceChildren(...[
     el('h3', {}, `분석 결과 — ${r.title}`),
     el('p', { class: 'muted' }, `파일: ${upload.file_name}`),
     el('div', { class: 'stats' },
@@ -378,23 +419,40 @@ function showPreview(r) {
     r.skipped.length ? el('div', { class: 'skipped' },
       el('b', {}, `건너뛴 줄 ${r.skipped.length}개`),
       el('ul', {}, ...r.skipped.slice(0, 10).map((s) => el('li', {}, `${s.line}째 줄: ${s.reason}`)))) : null,
+    bundleInfo(r.bundle),
     el('p', {}, mergeText),
     el('div', { class: 'preview-buttons' },
       el('button', { type: 'button', class: 'primary', onclick: confirmImport }, `${r.items.length}개 넣기`),
-      el('button', { type: 'button', onclick: closePreview }, '취소')));
+      el('button', { type: 'button', onclick: closePreview }, '취소')),
+  ].filter(Boolean));
   preview.hidden = false;
   preview.scrollIntoView({ block: 'nearest' });
+}
+
+// zip 으로 올렸을 때: 그림 몇 장, 문서가 부르는데 없는 그림, 받지 않은 파일
+function bundleInfo(b) {
+  if (!b || (!b.images && !b.missing.length && !b.skipped.length)) return null;
+  return el('div', { class: 'bundle' },
+    el('p', {}, `그림 ${b.images}장을 함께 넣습니다.${b.unused ? ` (문서가 부르지 않는 그림 ${b.unused}장 포함)` : ''}`),
+    b.missing.length ? el('div', { class: 'skipped' },
+      el('b', {}, `문서가 부르는데 없는 그림 ${b.missing.length}개`),
+      el('ul', {}, ...b.missing.slice(0, 10).map((m) => el('li', {}, m)))) : null,
+    b.skipped.length ? el('div', { class: 'skipped' },
+      el('b', {}, `받지 않은 파일 ${b.skipped.length}개`),
+      el('ul', {}, ...b.skipped.slice(0, 10).map((s) => el('li', {}, `${s.name}: ${s.reason}`)))) : null);
 }
 
 async function confirmImport() {
   if (!upload) return;
   try {
-    const r = await api('POST', '/api/prd/import', upload);
+    const r = await sendUpload('/api/prd/import');
     closePreview();
     const parts = [`새 항목 ${r.added}개`];
     if (r.updated) parts.push(`체크·주석 채움 ${r.updated}개`);
     if (!r.created) parts.push(`그대로 ${r.kept}개`);
     if (r.notInFile) parts.push(`파일에 없는 앱 항목 ${r.notInFile}개(지우지 않음)`);
+    if (r.imagesSaved) parts.push(`그림 ${r.imagesSaved}장`);
+    if (r.imageErrors?.length) parts.push(`저장 못 한 그림 ${r.imageErrors.length}장`);
     showInfo(`「${r.title}」 ${r.created ? '폴더를 만들었습니다' : '폴더에 합쳤습니다'}: ${parts.join(' · ')}`);
     folder = r.doc_id;
     view = 'all';

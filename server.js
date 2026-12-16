@@ -3,6 +3,7 @@ const express = require('express');
 const cookieParser = require('cookie-parser');
 const sb = require('./supabase-client');
 const { parsePrd, toMarkdown, itemKey, MAX_NOTE, MAX_TITLE } = require('./prd-parser');
+const { readBundle, imageRefs, cleanPath, BundleError, MAX_ZIP } = require('./prd-bundle');
 
 const configError = sb.checkConfig();
 if (configError) {
@@ -292,7 +293,41 @@ app.delete('/api/docs/:id', requireAuth, async (req, res) => {
   const { data, error } = await req.db.from('prd_docs').delete().eq('id', id).select('id');
   if (error) return dbError(res, error);
   if (data.length === 0) return res.status(404).json({ error: '문서를 찾을 수 없습니다.' });
+  const uid = userIdOf(req);
+  if (uid) await removeDocFiles(req.db, uid, id); // 그림도 지운다 (실패해도 폴더는 이미 지워짐)
   res.status(204).end();
+});
+
+// 원본 문서 (올린 md 그대로). 화면이 표 · 그림을 그려 보여 준다.
+app.get('/api/docs/:id/source', requireAuth, async (req, res) => {
+  const id = parseId(req, res);
+  if (id === null) return;
+  const { data: doc, error } = await req.db.from('prd_docs')
+    .select('id, title, file_name, source_md').eq('id', id).maybeSingle();
+  if (error) return dbError(res, error);
+  if (!doc) return res.status(404).json({ error: '문서를 찾을 수 없습니다.' });
+  res.json({ id: doc.id, title: doc.title, file_name: doc.file_name, md: doc.source_md });
+});
+
+// 원본 문서의 그림. 저장소를 화면에 직접 열지 않고 백엔드가 로그인한 사용자의 권한으로 꺼내 준다.
+app.get('/api/docs/:id/files/*path', requireAuth, async (req, res) => {
+  const id = parseId(req, res);
+  if (id === null) return;
+  const raw = Array.isArray(req.params.path) ? req.params.path.join('/') : String(req.params.path || '');
+  const path = cleanPath(raw);
+  const ext = path ? path.slice(path.lastIndexOf('.') + 1).toLowerCase() : '';
+  if (!path || !MIME[ext]) return res.status(400).json({ error: '잘못된 그림 경로입니다.' });
+  const uid = userIdOf(req);
+  if (!uid) return res.status(401).json({ error: '로그인이 필요합니다.' });
+  const { data, error } = await req.db.storage.from(BUCKET).download(fileKey(uid, id, path));
+  if (error || !data) return res.status(404).json({ error: '그림을 찾을 수 없습니다.' });
+  res.set({
+    'Content-Type': MIME[ext],
+    'Cache-Control': 'private, max-age=300',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'",
+  });
+  res.send(Buffer.from(await data.arrayBuffer()));
 });
 
 // 문서 폴더를 규격 md 로 내려받기 (체크와 주석이 담긴다 → 다시 올리면 같은 결과)
@@ -369,23 +404,78 @@ app.delete('/api/todos/:id', requireAuth, async (req, res) => {
 
 // ── 규격 PRD 문서 올리기 ─────────────────────────────────────────
 // 규칙은 prd-parser.js 한 곳에만 있다. 미리보기와 넣기가 같은 규칙을 쓴다.
+const zipBody = express.raw({ type: 'application/zip', limit: MAX_ZIP });
+
+// 올린 것 읽기: JSON { text, file_name } (md 하나) 또는 zip 바이트 (md 하나 + 그림)
 function readUpload(req, res) {
-  const text = typeof req.body?.text === 'string' ? req.body.text : '';
-  const fileName = typeof req.body?.file_name === 'string' ? req.body.file_name.slice(0, 200) : '';
+  let text = '';
+  let fileName = '';
+  let images = [];
+  let bundleSkipped = [];
+  if (Buffer.isBuffer(req.body)) {
+    try { fileName = decodeURIComponent(req.get('x-file-name') || '').slice(0, 200); } catch { fileName = ''; }
+    try {
+      const b = readBundle(req.body);
+      text = b.mdText;
+      images = b.images;
+      bundleSkipped = b.skipped;
+      if (!fileName) fileName = b.mdName;
+    } catch (e) {
+      if (e instanceof BundleError) { res.status(400).json({ error: e.message }); return null; }
+      throw e;
+    }
+  } else {
+    text = typeof req.body?.text === 'string' ? req.body.text : '';
+    fileName = typeof req.body?.file_name === 'string' ? req.body.file_name.slice(0, 200) : '';
+  }
   if (!text.trim()) {
     res.status(400).json({ error: '문서 내용이 비어 있습니다.' });
     return null;
   }
-  const parsed = parsePrd(text, fileName);
+  const parsed = parsePrd(text, fileName.replace(/\.zip$/i, ''));
   if (parsed.items.length === 0) {
     res.status(422).json({ error: '뽑을 항목이 없습니다. 「- [ ] 내용」 줄이나, 첫 칸이 TC-01 같은 번호인 표, 「미결 사항」 구역이 있는지 규격을 확인해 주세요.', parsed });
     return null;
   }
-  return { fileName, parsed };
+  const have = new Set(images.map((i) => i.path));
+  const refs = imageRefs(text);
+  const bundle = {
+    images: images.length,
+    missing: refs.filter((r) => !have.has(r)), // 문서가 부르는데 zip 에 없는 그림
+    unused: images.filter((i) => !refs.includes(i.path)).length, // zip 에 있는데 문서가 부르지 않는 그림
+    skipped: bundleSkipped,
+  };
+  return { fileName, text, images, parsed, bundle };
+}
+
+// ── 원본 문서 그림 보관 (Supabase Storage, 공개 안 함) ──────────────────
+// 경로: <사용자 번호>/<문서 번호>/<그림 경로를 base64url 로 바꾼 것>
+// (한글 · 띄어쓰기 파일 이름도 저장소가 받게 하려고 이름을 바꿔 둔다)
+const BUCKET = 'prd-files';
+const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+
+function userIdOf(req) {
+  const sub = sb.decodeJwtPayload(req.accessToken)?.sub;
+  return typeof sub === 'string' && /^[0-9a-f-]{36}$/i.test(sub) ? sub : null;
+}
+
+function fileKey(uid, docId, path) {
+  return `${uid}/${docId}/${Buffer.from(path, 'utf8').toString('base64url')}`;
+}
+
+async function removeDocFiles(db, uid, docId) {
+  const store = db.storage.from(BUCKET);
+  for (let round = 0; round < 10; round += 1) {
+    const { data, error } = await store.list(`${uid}/${docId}`, { limit: 100 });
+    if (error) { console.error('그림 목록 오류:', error.message); return; }
+    if (!data?.length) return;
+    const { error: e } = await store.remove(data.map((f) => `${uid}/${docId}/${f.name}`));
+    if (e) { console.error('그림 지우기 오류:', e.message); return; }
+  }
 }
 
 // 미리보기: 저장하지 않고 규칙대로 뽑은 결과와, 같은 이름 폴더가 있으면 무엇이 바뀔지 돌려준다
-app.post('/api/prd/preview', requireAuth, async (req, res) => {
+app.post('/api/prd/preview', requireAuth, zipBody, async (req, res) => {
   const up = readUpload(req, res);
   if (!up) return;
   const { data: doc, error } = await req.db.from('prd_docs').select('id').eq('title', up.parsed.title).maybeSingle();
@@ -398,13 +488,13 @@ app.post('/api/prd/preview', requireAuth, async (req, res) => {
     const fresh = up.parsed.items.filter((i) => !have.has(itemKey(i))).length;
     merge = { new: fresh, existing: up.parsed.items.length - fresh };
   }
-  res.json({ ...up.parsed, exists: !!doc, merge });
+  res.json({ ...up.parsed, exists: !!doc, merge, bundle: up.bundle });
 });
 
 // 넣기. 같은 이름의 폴더가 이미 있으면 합친다:
 //   새 항목은 더하고, 파일에서 [x] 인 것은 체크하고, 앱에 주석이 없을 때만 파일 주석을 넣는다.
 //   앱에서 한 체크와 주석은 지우지 않고, 파일에서 빠진 항목도 지우지 않는다.
-app.post('/api/prd/import', requireAuth, async (req, res) => {
+app.post('/api/prd/import', requireAuth, zipBody, async (req, res) => {
   const up = readUpload(req, res);
   if (!up) return;
   const { title, items } = up.parsed;
@@ -414,11 +504,11 @@ app.post('/api/prd/import', requireAuth, async (req, res) => {
   const created = !doc;
   if (created) {
     ({ data: doc, error } = await req.db.from('prd_docs')
-      .insert({ title, file_name: up.fileName || null }).select('id').single());
+      .insert({ title, file_name: up.fileName || null, source_md: up.text }).select('id').single());
     if (error) return dbError(res, error);
   } else {
     const { error: e } = await req.db.from('prd_docs')
-      .update({ file_name: up.fileName || null, updated_at: new Date().toISOString() }).eq('id', doc.id);
+      .update({ file_name: up.fileName || null, source_md: up.text, updated_at: new Date().toISOString() }).eq('id', doc.id);
     if (e) return dbError(res, e);
   }
 
@@ -454,8 +544,25 @@ app.post('/api/prd/import', requireAuth, async (req, res) => {
     const { error: e4 } = await req.db.from('todos').update(u.change).eq('id', u.id);
     if (e4) return dbError(res, e4);
   }
+  // 그림 올리기 (같은 경로면 바꿔 넣음)
+  let imagesSaved = 0;
+  const imageErrors = [];
+  const uid = userIdOf(req);
+  if (up.images.length && !uid) imageErrors.push(...up.images.map((i) => i.path));
+  else if (up.images.length) {
+    for (const img of up.images) {
+      const { error: e5 } = await req.db.storage.from(BUCKET)
+        .upload(fileKey(uid, doc.id, img.path), img.data, { contentType: img.mime, upsert: true });
+      if (e5) {
+        console.error('그림 저장 오류:', e5.message);
+        imageErrors.push(img.path);
+      } else imagesSaved += 1;
+    }
+  }
   const inFile = new Set(items.map(itemKey));
   res.status(created ? 201 : 200).json({
+    imagesSaved,
+    imageErrors,
     doc_id: doc.id,
     title,
     created,
@@ -468,7 +575,7 @@ app.post('/api/prd/import', requireAuth, async (req, res) => {
 
 // 예상 못 한 오류 (네트워크 등)
 app.use((err, req, res, _next) => {
-  if (err.type === 'entity.too.large') return res.status(413).json({ error: '문서가 너무 큽니다. 300KB 아래로 나눠 올려 주세요.' });
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: '파일이 너무 큽니다. md 는 300KB, zip 은 10MB까지 올릴 수 있습니다.' });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: '요청 형식이 올바르지 않습니다.' });
   console.error(err);
   if (err.userMessage) return res.status(500).json({ error: err.userMessage });

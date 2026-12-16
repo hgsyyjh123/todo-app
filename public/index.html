@@ -33,7 +33,8 @@
     <div id="todo-view" class="layout" hidden>
       <aside class="folders" aria-label="문서 폴더">
         <button type="button" id="upload-btn" class="upload">PRD 문서 올리기</button>
-        <input id="upload-file" type="file" accept=".md,.markdown,.txt,text/markdown" hidden>
+        <p class="upload-hint">md 하나, 또는 md + 검토용 그림을 묶은 zip</p>
+        <input id="upload-file" type="file" accept=".md,.markdown,.txt,.zip,text/markdown,application/zip" hidden>
         <nav id="folder-list"></nav>
         <details class="spec">
           <summary>문서 규격 보기</summary>
@@ -45,6 +46,7 @@
             <li>미결 구역의 표 줄과 <code>- 글</code> 목록 줄 = 미결 항목</li>
             <li>항목 아래 <code>&gt; 글</code> = 주석</li>
             <li>같은 제목을 다시 올리면 합침 (앱의 체크·주석은 지우지 않음)</li>
+            <li>그림을 함께 보려면 md 와 그림을 zip 으로 묶어 올리고, md 안에서 <code>![설명](img/화면.png)</code> 처럼 zip 안의 경로로 부름</li>
           </ol>
         </details>
       </aside>
@@ -60,6 +62,13 @@
           </div>
         </div>
 
+        <div id="doc-tabs" class="doc-tabs" role="group" aria-label="폴더 보기" hidden>
+          <button type="button" data-tab="items" aria-pressed="true">항목</button>
+          <button type="button" data-tab="source" aria-pressed="false">원본 문서</button>
+        </div>
+        <div id="source-view" class="source-view" hidden></div>
+
+        <div id="items-view">
         <form id="add-form">
           <label class="sr-only" for="title">할 일</label>
           <input id="title" name="title" type="text" maxlength="200" placeholder="할 일을 입력하세요" autocomplete="off" required>
@@ -79,9 +88,11 @@
 
         <ul id="list"></ul>
         <p id="empty" class="empty" hidden></p>
+        </div>
       </section>
     </div>
   </main>
+  <script src="md-view.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -22,6 +22,7 @@
 - 넣기 전에 **분석 결과**(검토·미결·이미 끝·주석 수, 건너뛴 줄과 이유)를 보여 주고, 확인을 받은 뒤 넣음
 - 같은 제목을 다시 올리면 합침: 새 항목만 더하고, 앱에서 한 체크·주석은 지우지 않음
 - **md로 내려받기**: 체크와 주석이 담긴 같은 규격 md. 다시 올려도 같은 결과(시험 `npm test`)
+- **zip 으로 그림과 함께 올리기**: md 하나 + 검토용 그림(png · jpg · gif · webp). 폴더의 **원본 문서** 탭에서 표와 그림을 문서 모양 그대로 봄 ([prd-bundle.js](prd-bundle.js), [public/md-view.js](public/md-view.js))
 
 ![문서 폴더와 검토·미결 항목](screenshots/prd-folders.jpg)
 
@@ -48,7 +49,8 @@ npm start
 Supabase 준비:
 1. 대시보드 위쪽 **Connect** 버튼에서 Project URL과 publishable 키를 복사해 `.env`의 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`에 넣습니다.
 2. **SQL Editor**에서 [supabase/schema.sql](supabase/schema.sql)을 실행합니다. `todos` 표, RLS, 정책 4개가 만들어집니다.
-   - 그다음 [supabase/003_prd_docs.sql](supabase/003_prd_docs.sql)을 실행합니다. 문서 폴더 표(`prd_docs`)와 항목 종류 · 번호 · 주석 칸이 생깁니다. (예전 태그 판에서 넘어오면 태그가 폴더로 옮겨집니다)
+   - 그다음 [supabase/003_prd_docs.sql](supabase/003_prd_docs.sql), [supabase/004_prd_files.sql](supabase/004_prd_files.sql)(원본 문서 칸 · 그림 보관함)을 차례로 실행합니다.
+   - 003 은 문서 폴더 표(`prd_docs`)와 항목 종류 · 번호 · 주석 칸이 생깁니다. (예전 태그 판에서 넘어오면 태그가 폴더로 옮겨집니다)
 
 로컬 판을 돌려 보려면 `git checkout 2cc06b5` 후 `npm install`, `npm start` 하면 됩니다. 이 경우 `.env` 없이도 돌아갑니다.
 
