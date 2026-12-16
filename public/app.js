@@ -205,6 +205,25 @@ function noteEditor(t) {
       el('button', { type: 'button', onclick: () => { openNote = null; load(); } }, '취소')));
 }
 
+// 주석 보여 주기. 「고를 수 있는 것: 가 … · 나 … · 다 …」 처럼 「 · 」로 이어진 선택지는 한 줄에 하나씩.
+// 저장된 글은 바꾸지 않고 화면에서만 나눈다.
+function renderNote(note) {
+  const box = el('div', { class: 'note' });
+  for (const line of note.split('\n')) {
+    const m = line.match(/^([^:：]{1,20})[:：]\s*(.+)$/);
+    const label = m ? m[1].trim() : null;
+    const rest = m ? m[2] : line;
+    const options = rest.split(/\s+·\s+/).map((o) => o.trim()).filter(Boolean);
+    if (options.length >= 2) {
+      box.append(el('div', { class: 'note-line' }, label ? `${label}:` : null),
+        el('ul', { class: 'note-options' }, ...options.map((o) => el('li', {}, o))));
+    } else {
+      box.append(el('div', { class: 'note-line' }, line));
+    }
+  }
+  return box;
+}
+
 function render(items, today) {
   const docName = new Map(docs.map((d) => [d.id, d.title]));
   list.replaceChildren(...items.map((t) => {
@@ -222,7 +241,7 @@ function render(items, today) {
       meta.childNodes.length ? meta : null,
       el('div', { class: 'title' }, t.title),
       due ? el('div', { class: `due ${due.cls}`.trim() }, due.text) : null,
-      openNote === t.id ? noteEditor(t) : t.note ? el('p', { class: 'note' }, t.note) : null);
+      openNote === t.id ? noteEditor(t) : t.note ? renderNote(t.note) : null);
 
     const actions = el('div', { class: 'actions' },
       el('button', {
