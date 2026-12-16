@@ -55,6 +55,7 @@ function readBundle(buf) {
   const skipped = [];
   let total = 0;
   let count = 0;
+  let mdCount = 0;
   let files;
   try {
     files = unzipSync(new Uint8Array(buf.buffer, buf.byteOffset, buf.length), {
@@ -64,10 +65,14 @@ function readBundle(buf) {
         const e = ext(f.name);
         const isMd = e === 'md' || e === 'markdown';
         if (!isMd && !IMAGE_TYPES[e]) { skipped.push({ name: f.name, reason: '그림(png·jpg·gif·webp)이나 md 가 아님' }); return false; }
+        // 압축하지 않은 칸은 적힌 두 크기가 같아야 한다 (작게 적고 큰 덩어리를 복사하게 하는 속임수 막기)
+        if (f.compression === 0 && f.size !== f.originalSize) throw new BundleError('zip 안의 파일 크기 정보가 맞지 않습니다.');
         const limit = isMd ? MAX_MD : MAX_IMAGE;
-        if (f.originalSize > limit) { skipped.push({ name: f.name, reason: `${isMd ? '300KB' : '5MB'}를 넘음` }); return false; }
+        if (f.originalSize > limit || f.size > limit) { skipped.push({ name: f.name, reason: `${isMd ? '300KB' : '5MB'}를 넘음` }); return false; }
+        if (isMd && ++mdCount > 1) throw new BundleError('zip 안에 md 문서가 둘 이상 있습니다. 문서는 하나만 넣어 주세요.');
         if (!isMd && ++count > MAX_IMAGES) { skipped.push({ name: f.name, reason: `그림은 ${MAX_IMAGES}장까지` }); return false; }
-        total += f.originalSize;
+        // 풀어서 만들어질 크기와 복사할 크기 중 큰 쪽을 모두 더해 상한을 넘으면 멈춘다
+        total += Math.max(f.originalSize, f.size);
         if (total > MAX_TOTAL) throw new BundleError('zip 을 푼 크기가 30MB를 넘습니다.');
         return true;
       },
@@ -79,17 +84,24 @@ function readBundle(buf) {
 
   const mds = [];
   const images = [];
+  let real = 0;
   for (const [name, data] of Object.entries(files)) {
+    real += data.length;
+    if (real > MAX_TOTAL) throw new BundleError('zip 을 푼 크기가 30MB를 넘습니다.');
     const path = cleanPath(name);
     if (!path) { skipped.push({ name, reason: '경로가 올바르지 않음' }); continue; }
     const e = ext(path);
-    if (e === 'md' || e === 'markdown') { mds.push({ path, data }); continue; }
+    if (e === 'md' || e === 'markdown') {
+      if (data.length > MAX_MD) { skipped.push({ name, reason: '300KB를 넘음' }); continue; }
+      mds.push({ path, data });
+      continue;
+    }
+    if (data.length > MAX_IMAGE) { skipped.push({ name, reason: '5MB를 넘음' }); continue; }
     const type = IMAGE_TYPES[e];
     if (!type.magic(data)) { skipped.push({ name, reason: '확장자와 내용이 맞지 않는 그림' }); continue; }
     images.push({ path, mime: type.mime, data: Buffer.from(data) });
   }
   if (mds.length === 0) throw new BundleError('zip 안에 md 문서가 없습니다.');
-  if (mds.length > 1) throw new BundleError(`zip 안에 md 문서가 ${mds.length}개 있습니다. 문서는 하나만 넣어 주세요.`);
   // 그림 경로를 md 문서가 있는 폴더 기준으로 바꾼다 (md 안의 ![](img/a.png) 와 맞추기 위해)
   const mdName = mds[0].path;
   const base = mdName.includes('/') ? mdName.slice(0, mdName.lastIndexOf('/') + 1) : '';

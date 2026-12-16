@@ -23,7 +23,7 @@ test('md 하나와 그림을 풀고, 그림 경로는 md 폴더 기준', () => {
 
 test('md 가 없거나 둘이면, 망가진 zip 이면 알린다', () => {
   assert.throws(() => readBundle(zip({ 'a.png': PNG })), BundleError);
-  assert.throws(() => readBundle(zip({ 'a.md': strToU8('#'), 'b.md': strToU8('#') })), /2개/);
+  assert.throws(() => readBundle(zip({ 'a.md': strToU8('#'), 'b.md': strToU8('#') })), /둘 이상/);
   assert.throws(() => readBundle(Buffer.from('PK not a zip')), BundleError);
 });
 
@@ -45,4 +45,16 @@ test('풀면 너무 큰 그림은 풀기 전에 거른다', () => {
   const r = readBundle(zip({ 'a.md': strToU8('#'), 'big.png': big }));
   assert.equal(r.images.length, 0);
   assert.match(r.skipped[0].reason, /5MB/);
+});
+
+test('압축 안 한 칸의 크기를 속이면 받지 않는다', () => {
+  const buf = zip({ 'a.md': [strToU8('# 문서'), { level: 0 }], 'b.png': [PNG, { level: 0 }] });
+  // 중앙 목록에서 b.png 의 「원래 크기」를 1 로 바꿔 속인다
+  const name = Buffer.from('b.png');
+  for (let i = 0; i < buf.length - 4; i += 1) {
+    if (buf.readUInt32LE(i) === 0x02014b50 && buf.subarray(i + 46, i + 46 + name.length).equals(name)) {
+      buf.writeUInt32LE(1, i + 24);
+    }
+  }
+  assert.throws(() => readBundle(buf), /크기 정보/);
 });
