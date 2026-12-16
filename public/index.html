@@ -30,28 +30,57 @@
       <p id="auth-msg" class="error" role="alert"></p>
     </section>
 
-    <section id="todo-view" hidden>
-      <form id="add-form">
-        <label class="sr-only" for="title">할 일</label>
-        <input id="title" name="title" type="text" maxlength="200" placeholder="할 일을 입력하세요" autocomplete="off" required>
-        <label class="sr-only" for="due">마감일</label>
-        <input id="due" name="due" type="date">
-        <button type="submit">추가</button>
-      </form>
-      <p id="error" class="error" role="alert"></p>
+    <div id="todo-view" class="layout" hidden>
+      <aside class="folders" aria-label="문서 폴더">
+        <button type="button" id="upload-btn" class="upload">PRD 문서 올리기</button>
+        <input id="upload-file" type="file" accept=".md,.markdown,.txt,text/markdown" hidden>
+        <nav id="folder-list"></nav>
+        <details class="spec">
+          <summary>문서 규격 보기</summary>
+          <ol>
+            <li>첫 <code># 제목</code> = 폴더 이름</li>
+            <li><code>- [ ] 내용</code> 한 줄 = 항목 하나, <code>[x]</code> = 끝난 것</li>
+            <li><code>## 구역</code> 이름에 「미결」「검토 필요」「정할 것」이 있으면 그 아래는 <b>미결</b>, 아니면 <b>검토</b></li>
+            <li>항목 앞 <code>[미결]</code>·<code>[검토]</code> 는 구역보다 먼저</li>
+            <li>맨 앞 <code>SV-01</code> 같은 꼴 = 번호</li>
+            <li>항목 바로 아래 <code>&gt; 글</code> = 주석</li>
+            <li>같은 제목을 다시 올리면 합침 (앱의 체크·주석은 지우지 않음)</li>
+          </ol>
+        </details>
+      </aside>
 
-      <div class="filters" role="group" aria-label="보기">
-        <button type="button" data-view="all" aria-pressed="true">전체</button>
-        <button type="button" data-view="today" aria-pressed="false">오늘 할 일</button>
-        <button type="button" id="import-prd" class="import">PRD 항목 가져오기</button>
-      </div>
+      <section class="content">
+        <div id="preview" class="preview" hidden></div>
 
-      <div id="tag-filters" class="tag-filters" role="group" aria-label="태그별 보기"></div>
-      <p id="import-msg" class="info" role="status"></p>
+        <div class="folder-head">
+          <h2 id="folder-title">모든 할 일</h2>
+          <div id="folder-actions" class="folder-actions" hidden>
+            <a id="export-link" href="#" download>md로 내려받기</a>
+            <button type="button" id="delete-doc" class="danger-link">폴더 지우기</button>
+          </div>
+        </div>
 
-      <ul id="list"></ul>
-      <p id="empty" class="empty" hidden></p>
-    </section>
+        <form id="add-form">
+          <label class="sr-only" for="title">할 일</label>
+          <input id="title" name="title" type="text" maxlength="200" placeholder="할 일을 입력하세요" autocomplete="off" required>
+          <label class="sr-only" for="due">마감일</label>
+          <input id="due" name="due" type="date">
+          <button type="submit">추가</button>
+        </form>
+        <p id="error" class="error" role="alert"></p>
+
+        <div class="filters" role="group" aria-label="보기">
+          <button type="button" data-view="all" aria-pressed="true">전체</button>
+          <button type="button" data-view="review" aria-pressed="false">검토</button>
+          <button type="button" data-view="pending" aria-pressed="false">미결</button>
+          <button type="button" data-view="today" aria-pressed="false">오늘 마감</button>
+        </div>
+        <p id="info" class="info" role="status"></p>
+
+        <ul id="list"></ul>
+        <p id="empty" class="empty" hidden></p>
+      </section>
+    </div>
   </main>
   <script src="app.js"></script>
 </body>

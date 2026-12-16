@@ -1,26 +1,48 @@
 // 화면은 Supabase를 직접 부르지 않고 백엔드 API(/api/...)에만 요청한다.
 // 로그인 토큰은 백엔드가 httpOnly 쿠키로 관리하므로 이 코드에서는 다루지 않는다.
-const authView = document.getElementById('auth-view');
-const todoView = document.getElementById('todo-view');
-const account = document.getElementById('account');
-const who = document.getElementById('who');
-const authForm = document.getElementById('auth-form');
-const emailInput = document.getElementById('email');
-const passwordInput = document.getElementById('password');
-const authMsg = document.getElementById('auth-msg');
-const list = document.getElementById('list');
-const tagFilters = document.getElementById('tag-filters');
-const importButton = document.getElementById('import-prd');
-const importMsg = document.getElementById('import-msg');
-let tagView = null; // null 이면 모든 태그
-const empty = document.getElementById('empty');
-const errorBox = document.getElementById('error');
-const form = document.getElementById('add-form');
-const titleInput = document.getElementById('title');
-const dueInput = document.getElementById('due');
+// PRD 문서를 항목으로 바꾸는 규칙은 백엔드(prd-parser.js)에만 있다. 화면은 결과만 보여 준다.
+const $ = (id) => document.getElementById(id);
+const authView = $('auth-view');
+const todoView = $('todo-view');
+const account = $('account');
+const who = $('who');
+const authForm = $('auth-form');
+const emailInput = $('email');
+const passwordInput = $('password');
+const authMsg = $('auth-msg');
+const list = $('list');
+const empty = $('empty');
+const errorBox = $('error');
+const infoBox = $('info');
+const form = $('add-form');
+const titleInput = $('title');
+const dueInput = $('due');
+const folderList = $('folder-list');
+const folderTitle = $('folder-title');
+const folderActions = $('folder-actions');
+const exportLink = $('export-link');
+const uploadBtn = $('upload-btn');
+const uploadFile = $('upload-file');
+const preview = $('preview');
 const viewButtons = document.querySelectorAll('.filters button[data-view]');
 
-let view = 'all';
+const KIND_LABEL = { review: '검토', pending: '미결' };
+
+let view = 'all'; // all | review | pending | today
+let folder = 'all'; // all | none | 문서 번호
+let docs = []; // [{ id, title, counts }]
+let openNote = null; // 주석 칸이 열린 항목 번호
+
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  e.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
+  return e;
+}
 
 async function api(method, url, body) {
   const res = await fetch(url, {
@@ -34,20 +56,22 @@ async function api(method, url, body) {
     if (res.status === 401 && !isAuthCall) showLogin(data.error);
     const err = new Error(data.error || `요청이 실패했습니다 (${res.status})`);
     err.status = res.status;
+    err.data = data;
     throw err;
   }
   return data;
 }
 
+// ── 로그인 ─────────────────────────────────────────────────────
 function showLogin(msg) {
   todoView.hidden = true;
   account.hidden = true;
   authView.hidden = false;
   setAuthMsg(msg || '', false);
   list.replaceChildren();
-  tagFilters.replaceChildren();
-  importMsg.textContent = '';
-  tagView = null;
+  folderList.replaceChildren();
+  closePreview();
+  folder = 'all';
 }
 
 function showTodos(email) {
@@ -82,16 +106,72 @@ authForm.addEventListener('submit', (e) => {
   e.preventDefault();
   submitAuth('login');
 });
-document.getElementById('signup-btn').addEventListener('click', () => submitAuth('signup'));
-document.getElementById('logout').addEventListener('click', async () => {
+$('signup-btn').addEventListener('click', () => submitAuth('signup'));
+$('logout').addEventListener('click', async () => {
   try { await api('POST', '/api/auth/logout'); } catch { /* 무시 */ }
   showLogin('로그아웃했습니다.');
 });
 
-function showError(msg) {
-  errorBox.textContent = msg || '';
+function showError(msg) { errorBox.textContent = msg || ''; }
+function showInfo(msg) { infoBox.textContent = msg || ''; }
+
+// ── 폴더 ───────────────────────────────────────────────────────
+function countText(c) {
+  return `${c.done}/${c.total}`;
 }
 
+function renderFolders(data) {
+  const item = (value, label, c, sub) => {
+    const pressed = String(folder === value);
+    const b = el('button', { type: 'button', 'aria-pressed': pressed, onclick: () => selectFolder(value) },
+      el('span', { class: 'name' }, label),
+      el('span', { class: 'count' }, countText(c)),
+      c.pendingOpen ? el('span', { class: 'pending-badge', title: '남은 미결' }, `미결 ${c.pendingOpen}`) : null);
+    b.setAttribute('aria-label', `${label}, ${c.total}개 중 ${c.done}개 끝${c.pendingOpen ? `, 미결 ${c.pendingOpen}개 남음` : ''}`);
+    if (sub) b.classList.add('doc');
+    return b;
+  };
+  const nodes = [item('all', '모든 할 일', data.all), item('none', '내 할 일', data.none)];
+  if (data.docs.length) nodes.push(el('p', { class: 'folder-label' }, '문서 폴더'));
+  for (const d of data.docs) nodes.push(item(d.id, d.title, d.counts, true));
+  folderList.replaceChildren(...nodes);
+}
+
+function selectFolder(value) {
+  folder = value;
+  openNote = null;
+  showInfo('');
+  load();
+}
+
+function currentDoc() {
+  return typeof folder === 'number' ? docs.find((d) => d.id === folder) : null;
+}
+
+function renderFolderHead() {
+  const doc = currentDoc();
+  if (typeof folder === 'number' && !doc) folder = 'all'; // 지워진 폴더
+  folderTitle.textContent = doc ? doc.title : folder === 'none' ? '내 할 일' : '모든 할 일';
+  folderActions.hidden = !doc;
+  if (doc) exportLink.href = `/api/docs/${doc.id}/export`;
+  titleInput.placeholder = doc ? `「${doc.title}」에 검토할 것 더하기` : '할 일을 입력하세요';
+}
+
+$('delete-doc').addEventListener('click', async () => {
+  const doc = currentDoc();
+  if (!doc) return;
+  if (!confirm(`「${doc.title}」 폴더와 안의 항목 ${doc.counts.total}개를 지울까요? 되돌릴 수 없습니다.`)) return;
+  try {
+    await api('DELETE', `/api/docs/${doc.id}`);
+    showInfo(`「${doc.title}」 폴더를 지웠습니다.`);
+    folder = 'all';
+    load();
+  } catch (e) {
+    showError(e.message);
+  }
+});
+
+// ── 목록 ───────────────────────────────────────────────────────
 function dueLabel(due, today) {
   if (!due) return null;
   const [, m, d] = due.split('-');
@@ -101,110 +181,84 @@ function dueLabel(due, today) {
   return { text: `마감 ${text}`, cls: '' };
 }
 
-function render(items, today) {
-  list.replaceChildren();
-  for (const t of items) {
-    const li = document.createElement('li');
-    if (t.is_done) li.classList.add('done');
-
-    const check = document.createElement('input');
-    check.type = 'checkbox';
-    check.checked = !!t.is_done;
-    check.setAttribute('aria-label', `${t.title} 완료`);
-    check.addEventListener('change', () => toggle(t.id, check.checked));
-
-    const body = document.createElement('div');
-    body.className = 'body';
-    if (t.tag) {
-      const tagEl = document.createElement('span');
-      tagEl.className = t.tag === '불일치' ? 'tag mismatch' : 'tag';
-      tagEl.textContent = t.tag;
-      body.append(tagEl);
+function noteEditor(t) {
+  const area = el('textarea', { rows: '3', maxlength: '1000', 'aria-label': `${t.title} 주석` });
+  area.value = t.note || '';
+  const save = async () => {
+    try {
+      await api('PATCH', `/api/todos/${t.id}`, { note: area.value });
+      openNote = null;
+      showError('');
+      load();
+    } catch (e) {
+      showError(e.message);
     }
-    const title = document.createElement('div');
-    title.className = 'title';
-    title.textContent = t.title;
-    body.append(title);
-
-    const due = dueLabel(t.due_date, today);
-    if (due) {
-      const dueEl = document.createElement('div');
-      dueEl.className = `due ${due.cls}`.trim();
-      dueEl.textContent = due.text;
-      body.append(dueEl);
-    }
-
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'delete';
-    del.textContent = '삭제';
-    del.setAttribute('aria-label', `${t.title} 삭제`);
-    del.addEventListener('click', () => remove(t.id));
-
-    li.append(check, body, del);
-    list.append(li);
-  }
-  empty.hidden = items.length > 0;
-  if (tagView) empty.textContent = `「${tagView}」 태그가 붙은 할 일이 없습니다.`;
-  else if (view === 'today') empty.textContent = '오늘 마감인 할 일이 없습니다.';
-  else empty.textContent = '할 일이 없습니다. 위에서 추가해 보세요.';
+  };
+  area.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save();
+    if (e.key === 'Escape') { openNote = null; load(); }
+  });
+  setTimeout(() => area.focus(), 0);
+  return el('div', { class: 'note-edit' }, area,
+    el('div', { class: 'note-buttons' },
+      el('button', { type: 'button', class: 'primary', onclick: save }, '주석 저장'),
+      el('button', { type: 'button', onclick: () => { openNote = null; load(); } }, '취소')));
 }
 
-// 태그별 보기 버튼: 「모든 태그」 + 태그마다 (완료/전체)
-function renderTagFilters(tags, counts) {
-  const make = (label, value, c, extraClass) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    if (extraClass) b.className = extraClass;
-    b.setAttribute('aria-pressed', String(tagView === value));
-    b.append(label);
-    if (c) {
-      const n = document.createElement('span');
-      n.className = 'count';
-      n.textContent = `${c.done}/${c.total}`;
-      b.append(n);
-      b.setAttribute('aria-label', `${label} 태그, ${c.total}개 중 ${c.done}개 완료`);
-    }
-    b.addEventListener('click', () => { tagView = value; load(); });
-    return b;
-  };
-  const buttons = [make('모든 태그', null)];
-  for (const t of tags) {
-    if (!counts[t] || counts[t].total === 0) continue; // 비어 있는 태그는 숨김
-    buttons.push(make(t, t, counts[t], t === '불일치' ? 'mismatch' : ''));
-  }
-  tagFilters.replaceChildren(...(buttons.length > 1 ? buttons : []));
+function render(items, today) {
+  const docName = new Map(docs.map((d) => [d.id, d.title]));
+  list.replaceChildren(...items.map((t) => {
+    const check = el('input', { type: 'checkbox', 'aria-label': `${t.title} ${t.kind === 'pending' ? '결정됨' : '완료'}` });
+    check.checked = !!t.is_done;
+    check.addEventListener('change', () => toggle(t.id, check.checked));
+
+    const meta = el('div', { class: 'meta' },
+      KIND_LABEL[t.kind] ? el('span', { class: `kind ${t.kind}` }, KIND_LABEL[t.kind]) : null,
+      t.code ? el('span', { class: 'code' }, t.code) : null,
+      folder === 'all' && t.doc_id ? el('span', { class: 'doc-name' }, docName.get(t.doc_id) || '') : null);
+
+    const due = dueLabel(t.due_date, today);
+    const body = el('div', { class: 'body' },
+      meta.childNodes.length ? meta : null,
+      el('div', { class: 'title' }, t.title),
+      due ? el('div', { class: `due ${due.cls}`.trim() }, due.text) : null,
+      openNote === t.id ? noteEditor(t) : t.note ? el('p', { class: 'note' }, t.note) : null);
+
+    const actions = el('div', { class: 'actions' },
+      el('button', {
+        type: 'button', class: 'note-btn', 'aria-label': `${t.title} 주석 ${t.note ? '고치기' : '달기'}`,
+        onclick: () => { openNote = openNote === t.id ? null : t.id; load(); },
+      }, t.note ? '주석 고치기' : '주석'),
+      el('button', { type: 'button', class: 'delete', 'aria-label': `${t.title} 삭제`, onclick: () => remove(t.id) }, '삭제'));
+
+    const li = el('li', { class: [t.is_done ? 'done' : '', t.kind].join(' ').trim() }, check, body, actions);
+    return li;
+  }));
+  empty.hidden = items.length > 0;
+  empty.textContent = view === 'pending' ? '미결 항목이 없습니다.'
+    : view === 'review' ? '검토할 항목이 없습니다.'
+      : view === 'today' ? '오늘 마감인 할 일이 없습니다.'
+        : '할 일이 없습니다. 위에서 추가하거나 PRD 문서를 올려 보세요.';
 }
 
 async function load() {
   const params = new URLSearchParams();
+  if (folder !== 'all') params.set('doc', String(folder));
+  if (view === 'review' || view === 'pending') params.set('kind', view);
   if (view === 'today') params.set('today', '1');
-  if (tagView) params.set('tag', tagView);
   try {
-    const { today, tags, counts, items } = await api('GET', `/api/todos${params.size ? `?${params}` : ''}`);
-    renderTagFilters(tags, counts);
+    const [d, { today, items }] = await Promise.all([
+      api('GET', '/api/docs'),
+      api('GET', `/api/todos${params.size ? `?${params}` : ''}`),
+    ]);
+    docs = d.docs;
+    renderFolders(d);
+    renderFolderHead();
     render(items, today);
   } catch (e) {
     showError(e.message);
   }
 }
-
-importButton.addEventListener('click', async () => {
-  importButton.disabled = true;
-  importMsg.textContent = '가져오는 중…';
-  try {
-    const r = await api('POST', '/api/import/prd');
-    importMsg.textContent = r.added
-      ? `기획 문서 요구사항 ${r.added}개를 넣었습니다.${r.skipped ? ` (이미 있는 ${r.skipped}개는 건너뜀)` : ''}`
-      : `이미 모두 들어 있습니다. (${r.total}개)`;
-    load();
-  } catch (e) {
-    importMsg.textContent = '';
-    showError(e.message);
-  } finally {
-    importButton.disabled = false;
-  }
-});
 
 async function toggle(id, done) {
   try {
@@ -230,8 +284,9 @@ form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const title = titleInput.value.trim();
   if (!title) return showError('할 일을 입력해 주세요.');
+  const doc = currentDoc();
   try {
-    await api('POST', '/api/todos', { title, due_date: dueInput.value || null });
+    await api('POST', '/api/todos', { title, due_date: dueInput.value || null, doc_id: doc ? doc.id : null });
     titleInput.value = '';
     dueInput.value = '';
     showError('');
@@ -251,6 +306,85 @@ viewButtons.forEach((btn) => {
     load();
   });
 });
+
+// ── PRD 문서 올리기: 고르기 → 미리보기(규칙대로 뽑은 결과) → 넣기 ──────────
+let upload = null; // { file_name, text }
+
+function closePreview() {
+  preview.hidden = true;
+  preview.replaceChildren();
+  upload = null;
+  uploadFile.value = '';
+}
+
+uploadBtn.addEventListener('click', () => uploadFile.click());
+
+uploadFile.addEventListener('change', async () => {
+  const file = uploadFile.files[0];
+  if (!file) return;
+  showError('');
+  showInfo('');
+  if (file.size > 300 * 1024) {
+    closePreview();
+    return showError('문서가 너무 큽니다. 300KB 아래로 나눠 올려 주세요.');
+  }
+  upload = { file_name: file.name, text: await file.text() };
+  try {
+    showPreview(await api('POST', '/api/prd/preview', upload));
+  } catch (e) {
+    closePreview();
+    showError(e.message);
+  }
+});
+
+function showPreview(r) {
+  const c = r.counts;
+  const stat = (label, n, cls) => el('div', { class: `stat ${cls || ''}`.trim() }, el('b', {}, String(n)), label);
+  const sample = r.items.slice(0, 8).map((i) => el('li', {},
+    el('span', { class: `kind ${i.kind}` }, KIND_LABEL[i.kind]),
+    i.is_done ? el('span', { class: 'code' }, '끝') : null,
+    ` ${i.code ? `${i.code} ` : ''}${i.title}`,
+    i.note ? el('span', { class: 'has-note' }, ' · 주석') : null));
+  const mergeText = r.exists
+    ? `같은 이름의 폴더가 있어 합칩니다: 새 항목 ${r.merge.new}개를 더하고, 이미 있는 ${r.merge.existing}개는 앱의 체크·주석을 지키며 비어 있는 것만 채웁니다.`
+    : `새 폴더 「${r.title}」를 만듭니다.`;
+
+  preview.replaceChildren(
+    el('h3', {}, `분석 결과 — ${r.title}`),
+    el('p', { class: 'muted' }, `파일: ${upload.file_name}`),
+    el('div', { class: 'stats' },
+      stat('검토', c.review), stat('미결', c.pending, 'pending'), stat('이미 끝', c.done), stat('주석', c.notes)),
+    sample.length ? el('ul', { class: 'sample' }, ...sample,
+      r.items.length > sample.length ? el('li', { class: 'muted' }, `… 외 ${r.items.length - sample.length}개`) : null) : null,
+    r.skipped.length ? el('div', { class: 'skipped' },
+      el('b', {}, `건너뛴 줄 ${r.skipped.length}개`),
+      el('ul', {}, ...r.skipped.slice(0, 10).map((s) => el('li', {}, `${s.line}째 줄: ${s.reason}`)))) : null,
+    el('p', {}, mergeText),
+    el('div', { class: 'preview-buttons' },
+      el('button', { type: 'button', class: 'primary', onclick: confirmImport }, `${r.items.length}개 넣기`),
+      el('button', { type: 'button', onclick: closePreview }, '취소')));
+  preview.hidden = false;
+  preview.scrollIntoView({ block: 'nearest' });
+}
+
+async function confirmImport() {
+  if (!upload) return;
+  try {
+    const r = await api('POST', '/api/prd/import', upload);
+    closePreview();
+    const parts = [`새 항목 ${r.added}개`];
+    if (r.updated) parts.push(`체크·주석 채움 ${r.updated}개`);
+    if (!r.created) parts.push(`그대로 ${r.kept}개`);
+    if (r.notInFile) parts.push(`파일에 없는 앱 항목 ${r.notInFile}개(지우지 않음)`);
+    showInfo(`「${r.title}」 ${r.created ? '폴더를 만들었습니다' : '폴더에 합쳤습니다'}: ${parts.join(' · ')}`);
+    folder = r.doc_id;
+    view = 'all';
+    viewButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === 'all')));
+    load();
+  } catch (e) {
+    showError(e.message);
+  }
+}
 
 // 처음 열 때: 이미 로그인돼 있으면 목록, 아니면 로그인 화면
 (async () => {
