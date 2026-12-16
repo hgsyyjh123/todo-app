@@ -17,6 +17,19 @@ const CODE_RE = /^([A-Za-z]{1,6}-\d{1,4})\s+/; // 맨 앞의 번호 (예: SV-01)
 const ITEM_RE = /^\s*[-*+]\s+\[( |x|X)\]\s+(.*)$/; // - [ ] 내용 / - [x] 내용
 const NOTE_RE = /^\s*>\s?(.*)$/; // 항목 바로 아래 > 주석
 const KIND_MARK_RE = /^\[(미결|검토)\]\s*/; // 항목 앞에 직접 붙인 종류
+const MAX_LINE = 2000; // 이보다 긴 줄은 읽지 않는다 (긴 줄로 서버를 멈추게 하는 것을 막음)
+
+// 제목 줄(# ~ ######)을 정규식 되짚기 없이 읽는다. 아니면 null.
+function heading(raw) {
+  let level = 0;
+  while (level < raw.length && raw[level] === '#') level += 1;
+  if (level < 1 || level > 6 || !/\s/.test(raw[level] || '')) return null;
+  let text = raw.slice(level).trim();
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '#') end -= 1; // 끝의 닫는 # 들
+  if (end < text.length && (end === 0 || /\s/.test(text[end - 1]))) text = text.slice(0, end).trimEnd();
+  return text ? { level, text } : null;
+}
 
 function sectionKind(name) {
   return PENDING_WORDS.some((w) => name.includes(w)) ? 'pending' : 'review';
@@ -42,14 +55,20 @@ function parsePrd(text, fileName = '') {
     if (/^\s*(```|~~~)/.test(raw)) { inFence = !inFence; last = null; return; }
     if (inFence) return;
 
-    let m;
-    if ((m = raw.match(/^#\s+(.+?)\s*#*\s*$/))) {
-      if (!title) title = m[1];
+    if (raw.length > MAX_LINE) {
+      skipped.push({ line, reason: `한 줄이 ${MAX_LINE}자를 넘어 읽지 않음` });
       last = null;
       return;
     }
-    if ((m = raw.match(/^#{2,6}\s+(.+?)\s*#*\s*$/))) {
-      section = m[1].slice(0, 100);
+    let m;
+    const h = heading(raw);
+    if (h && h.level === 1) {
+      if (!title) title = h.text;
+      last = null;
+      return;
+    }
+    if (h) {
+      section = h.text.slice(0, 100);
       kindHere = sectionKind(section);
       last = null;
       return;

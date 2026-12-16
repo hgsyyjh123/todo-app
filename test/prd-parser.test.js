@@ -55,3 +55,13 @@ test('내려받은 md 를 다시 읽으면 같은 결과', () => {
   const strip = (r) => r.items.map(({ line, ...rest }) => rest);
   assert.deepEqual(strip(b), strip(a));
 });
+
+test('긴 줄과 # 범벅 줄에도 바로 끝난다 (서버 멈춤 방지)', () => {
+  const evil = `# ${' '.repeat(100000)}x${' #'.repeat(50000)}\n## a${' '.repeat(1500)}#\n- [ ] ok`;
+  const t0 = Date.now();
+  const r = parsePrd(evil, 'e.md');
+  assert.ok(Date.now() - t0 < 200);
+  assert.equal(r.items.length, 1);
+  assert.equal(r.skipped[0].line, 1);
+  assert.equal(parsePrd('# 제목 ##\n## 구역 # ', '').title, '제목');
+});
