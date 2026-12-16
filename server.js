@@ -378,7 +378,7 @@ function readUpload(req, res) {
   }
   const parsed = parsePrd(text, fileName);
   if (parsed.items.length === 0) {
-    res.status(422).json({ error: '뽑을 항목이 없습니다. 「- [ ] 내용」 꼴의 줄이 있는지 규격을 확인해 주세요.', parsed });
+    res.status(422).json({ error: '뽑을 항목이 없습니다. 「- [ ] 내용」 줄이나, 첫 칸이 TC-01 같은 번호인 표, 「미결 사항」 구역이 있는지 규격을 확인해 주세요.', parsed });
     return null;
   }
   return { fileName, parsed };

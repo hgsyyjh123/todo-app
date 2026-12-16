@@ -12,12 +12,11 @@ const SAMPLE = `# 서버 PRD v0.2
   > 12-16 확인함
   > 둘째 줄
 - [ ] [미결] 로그인 방식
+- 검토 구역의 체크 칸 없는 줄은 넘김
 
 ## 미결 사항 (검토 필요)
 - [ ] 서버 비용 상한
 - [ ] [검토] 여기 있어도 검토
-- 체크박스 없는 줄은 넘김
-- [ ]
 
 \`\`\`
 - [ ] 코드 안은 넘김
@@ -64,4 +63,45 @@ test('긴 줄과 # 범벅 줄에도 바로 끝난다 (서버 멈춤 방지)', ()
   assert.equal(r.items.length, 1);
   assert.equal(r.skipped[0].line, 1);
   assert.equal(parsePrd('# 제목 ##\n## 구역 # ', '').title, '제목');
+});
+
+test('표로 쓴 PRD: 번호 칸이 있는 줄은 검토, 미결 구역의 표 줄과 목록 줄은 미결', () => {
+  const md = `# 기술 PRD
+
+## 문서 정보
+
+| 항목 | 내용 |
+| --- | --- |
+| 문서 상태 | 초안 |
+
+## 2. 기술 요구사항
+
+| ID | 우선 | 요구사항 | 근거 | 지금 |
+| --- | --- | --- | --- | --- |
+| TC-01 | P0 | 저장은 파일 하나에 | 손상 검사 | 있음 |
+| TC-02 | P1 | 1 \~ 3번 옮기기, [링크](https://x.y) 포함 | 판 호환 | 없음 |
+| 저장 (TC-01) | 확인 | 이건 번호 칸이 아님 | | |
+
+## 6. 미결 사항
+
+| 번호 | 정하실 것 | 고를 수 있는 것 | 제 의견 |
+| --- | --- | --- | --- |
+| 1 | 저장 시점 | 거점 · 작전 중 | 거점 |
+
+## 확인하지 못한 것
+
+- 윈도우에서 돌려 보지 않음
+`;
+  const r = parsePrd(md, 'x.md');
+  assert.deepEqual(r.items.map((i) => [i.code, i.kind, i.title]), [
+    ['TC-01', 'review', '[P0] 저장은 파일 하나에'],
+    ['TC-02', 'review', '[P1] 1 ~ 3번 옮기기, 링크 포함'],
+    [null, 'pending', '저장 시점'],
+    [null, 'pending', '윈도우에서 돌려 보지 않음'],
+  ]);
+  assert.equal(r.items[0].note, '지금: 있음');
+  assert.equal(r.items[2].note, '고를 수 있는 것: 거점 · 작전 중\n제 의견: 거점');
+  // 내려받아 다시 읽어도 같은 항목
+  const again = parsePrd(toMarkdown({ title: r.title }, r.items), 'y.md');
+  assert.deepEqual(again.items.map((i) => [i.code, i.kind, i.title, i.note]), r.items.map((i) => [i.code, i.kind, i.title, i.note]));
 });
